@@ -1,0 +1,38 @@
+name: Build Premium City APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          VERSION=4.4.1.stable
+          BASE=https://github.com/godotengine/godot/releases/download/${VERSION}
+          wget -q "${BASE}/Godot_v${VERSION}_linux.x86_64.zip" -O godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v${VERSION}_linux.x86_64
+          sudo mv Godot_v${VERSION}_linux.x86_64 /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates/4.4.1.stable
+          wget -q "${BASE}/Godot_v${VERSION}_export_templates.tpz" -O templates.tpz
+          unzip -q templates.tpz
+          mv templates/templates/* ~/.local/share/godot/export_templates/4.4.1.stable/
+      - name: Import game assets
+        run: godot --headless --editor --path . --import
+      - name: Export debug APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/PremiumCity.apk
+          test -s build/PremiumCity.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PremiumCity-APK
+          path: build/PremiumCity.apk
+          if-no-files-found: error
+          retention-days: 14
