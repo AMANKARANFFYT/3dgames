@@ -1,10 +1,34 @@
 extends Node3D
-const City = preload("res://scripts/city.gd")
+const City = preload("res://scripts/maps.gd")
 const Avatar = preload("res://scripts/avatar.gd")
+const Car = preload("res://scripts/vehicle.gd")
+const Npc = preload("res://scripts/npc.gd")
+# [jagah, ghoomav, rang]
+const CARS = [
+	[Vector3(3.6,0.05,-20), 0.0, "b3202c"], [Vector3(-3.6,0.05,-27), PI, "e9e9ec"], [Vector3(3.6,0.05,22), 0.0, "1f4f9c"],
+	[Vector3(-21,0.05,3.6), PI/2, "17181c"], [Vector3(29,0.05,-3.6), -PI/2, "d99a12"],
+	[Vector3(-3.6,0.05,-8), PI, "f2f3f5", "police"], [Vector3(14,0.05,3.6), PI/2, "f2f3f5", "police"],
+	[Vector3(-3.6,0.05,-15), PI, "f2f3f5", "police_bike"],
+	[Vector3(-3.8,0.05,12), PI, "c81e1e", "bike"], [Vector3(-3.8,0.05,15), PI, "1b7fc4", "scooter"],
+	[Vector3(10,0.05,-3.6), -PI/2, "14803c", "auto"], [Vector3(-30,0.05,-3.6), -PI/2, "3f6b2f", "jeep"],
+	[Vector3(3.6,0.05,34), 0.0, "ff5a0a", "sports"], [Vector3(-3.6,0.05,44), PI, "b8231f", "bus"],
+	[Vector3(-45,0.05,3.6), PI/2, "1f5fa8", "truck"], [Vector3(44,0.05,-3.6), -PI/2, "f4f5f7", "ambulance"],
+]
+var cars := []
+var npcs := []
+var driving: CharacterBody3D
+var car_button: TouchScreenButton
+var punch_button: TouchScreenButton
+var jump_label: Label
+var run_label: Label
+var look_index := 0
+var punch_wait := 0.0
+var punch_side := false
 var player: CharacterBody3D
 var camera: Camera3D
 var stick: Vector2 = Vector2.ZERO
 var running := false
+var jump_held := false
 var touch_id := -1
 var look_id := -1
 var camera_yaw := 0.0
@@ -12,6 +36,7 @@ var camera_pitch := 0.25
 var camera_ready := false
 var joystick_knob: Control
 var joystick_base := Vector2(90,460)
+var joystick_home := Vector2(90,460)
 var avatar: Node3D
 var socket: WebSocketPeer
 var others := {}
@@ -39,7 +64,11 @@ func _ready() -> void:
 	collider.shape = capsule
 	collider.position.y = 0.9
 	player.add_child(collider)
-	avatar = make_avatar(Color("315b85"))
+	var prefs := ConfigFile.new()
+	prefs.load("user://settings.cfg")
+	look_index = int(prefs.get_value("player","look",0)) % Avatar.LOOKS.size()
+	if Avatar.LOOKS[look_index][1] == "priya": look_index = 0
+	avatar = make_avatar(look_index)
 	player.add_child(avatar)
 	camera = Camera3D.new()
 	add_child(camera)
@@ -47,7 +76,7 @@ func _ready() -> void:
 	camera.fov = 66
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var pad := TouchScreenButton.new()
+	pad = TouchScreenButton.new()
 	pad.texture_normal = circle(120,Color(1,1,1,0.16))
 	pad.position = joystick_base-Vector2(60,60)
 	layer.add_child(pad)
@@ -70,17 +99,28 @@ func _ready() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var width := viewport_size.x
 	joystick_base = Vector2(90,viewport_size.y-80)
+	joystick_home = joystick_base
 	pad.position = joystick_base-Vector2(60,60)
 	joystick_knob.position = joystick_base-Vector2(22,22)
 	var jump := touch_button(layer,"JUMP",Vector2(width-125,viewport_size.y-120))
 	jump.pressed.connect(jump_action)
+	jump.pressed.connect(func(): jump_held=true)
+	jump.released.connect(func(): jump_held=false)
 	var run := touch_button(layer,"RUN",Vector2(width-215,viewport_size.y-190))
 	run.pressed.connect(func(): running=true)
 	run.released.connect(func(): running=false)
+	jump_label = jump.get_child(0)
+	run_label = run.get_child(0)
+	punch_button = touch_button(layer,"PUNCH",Vector2(width-112,viewport_size.y-250),Color(0.62,0.12,0.12,0.75))
+	punch_button.pressed.connect(punch_action)
+	car_button = touch_button(layer,"CAR",Vector2(width-325,viewport_size.y-110),Color(0.72,0.52,0.08,0.8))
+	car_button.pressed.connect(toggle_car)
+	car_button.hide()
+	spawn_world()
 	build_menu(layer)
-func touch_button(parent: Node, text: String, pos: Vector2) -> TouchScreenButton:
+func touch_button(parent: Node, text: String, pos: Vector2, fill := Color(0.05,0.07,0.12,0.55)) -> TouchScreenButton:
 	var b := TouchScreenButton.new()
-	b.texture_normal=circle(92,Color(0.05,0.07,0.12,0.55))
+	b.texture_normal=circle(92,fill)
 	b.position=pos
 	parent.add_child(b)
 	var l := Label.new()
@@ -90,7 +130,111 @@ func touch_button(parent: Node, text: String, pos: Vector2) -> TouchScreenButton
 	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	b.add_child(l)
 	return b
+func spawn_world() -> void:
+	for c in CARS:
+		var car := Car.new()
+		car.setup(c[3] if c.size() > 3 else "car")
+		car.paint_color = Color(c[2])
+		car.position = c[0]
+		car.rotation.y = c[1]
+		add_child(car)
+		cars.append(car)
+	var spots := [[6.6,10,28], [-6.6,-9,-30], [-6.6,12,40], [6.6,-44,-12]]
+	for i in spots.size():
+		var s: Array = spots[i]
+		var npc := Npc.new()
+		npc.look = (i+1) % Avatar.POLICE
+		npc.from = Vector3(s[0],0.07,s[1])
+		npc.to = Vector3(s[0],0.07,s[2])
+		npc.position = npc.from
+		add_child(npc)
+		npcs.append(npc)
+func nearest_car() -> CharacterBody3D:
+	var best: CharacterBody3D = null
+	var best_part := 1.0
+	for car in cars:
+		var part: float = player.position.distance_to(car.position) / car.reach
+		if part < best_part:
+			best = car
+			best_part = part
+	return best
+func toggle_car() -> void:
+	if menu.visible: return
+	if driving:
+		leave_car()
+		return
+	var car := nearest_car()
+	if not car: return
+	driving = car
+	car.set_rider(look_index)
+	running = false
+	player.hide()
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	camera_yaw = car.rotation.y
+	camera_pitch = 0.28
+	car_button.get_child(0).text = "UTRO"
+	jump_label.text = "BRAKE"
+	run_label.text = "NITRO"
+	punch_button.hide()
+func free_spot(pos: Vector3) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.6
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis(), pos+Vector3(0,1.0,0))
+	return get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
+func leave_car() -> void:
+	var side: Vector3 = driving.global_transform.basis.x
+	var back: Vector3 = driving.global_transform.basis.z
+	var spot: Vector3 = driving.position + Vector3(0,2.0,0)  # jagah na mile to chhat par
+	var wide: float = driving.exit_side
+	var long: float = driving.exit_back
+	for offset: Vector3 in [-side*wide, side*wide, back*long, -back*long]:
+		var p: Vector3 = driving.position + offset
+		if absf(p.x) < 78.0 and absf(p.z) < 78.0 and free_spot(p):
+			spot = p
+			break
+	driving.throttle = 0.0
+	driving.steer = 0.0
+	driving.nitro = false
+	driving.braking = true
+	driving.set_rider(-1)
+	driving = null
+	running = false
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.position = spot + Vector3(0,0.1,0)
+	player.velocity = Vector3.ZERO
+	player.show()
+	car_button.get_child(0).text = "CAR"
+	jump_label.text = "JUMP"
+	run_label.text = "RUN"
+	punch_button.show()
+func punch_action() -> void:
+	if menu.visible or driving or punch_wait > 0.0: return
+	punch_wait = 0.55
+	var target: Node3D = null
+	for npc in npcs:
+		if not npc.down() and player.position.distance_to(npc.position) < 1.9:
+			target = npc
+	if target:  # saamne ki taraf mudo
+		var d := target.position - player.position
+		avatar.rotation.y = atan2(-d.x,-d.z)
+		target.body.rotation.y = atan2(d.x,d.z)
+		target.hit()
+	punch_side = not punch_side
+	avatar.act("Punch_Cross" if punch_side else "Punch_Jab", 0.55)
+func drive(delta: float, move: Vector2) -> void:
+	driving.throttle = -move.y
+	driving.steer = move.x
+	driving.nitro = running
+	driving.braking = Input.is_action_pressed("ui_accept") or jump_held or menu.visible
+	player.position = driving.position
+	avatar.rotation.y = driving.rotation.y
+	if look_id == -1 and absf(driving.speed) > 1.0:
+		camera_yaw = lerp_angle(camera_yaw, driving.rotation.y, minf(1.0,delta*3.0))
 func jump_action() -> void:
+	if driving: return
 	if player.is_on_floor(): player.velocity.y=5.5
 func _physics_process(delta: float) -> void:
 	var move := Vector2.ZERO
@@ -98,7 +242,13 @@ func _physics_process(delta: float) -> void:
 		move = Input.get_vector("ui_left","ui_right","ui_up","ui_down") + stick
 		if Input.is_action_just_pressed("ui_accept"): jump_action()
 	if move.length()>1: move=move.normalized()
-	var speed := 7.0 if running else 4.0
+	punch_wait -= delta
+	car_button.visible = not menu.visible and (driving != null or nearest_car() != null)
+	if driving:
+		drive(delta,move)
+		update_camera(delta)
+		return
+	var speed := 1.0 if avatar.crouching else (6.0 if running else 2.2)
 	var forward := Vector3(-sin(camera_yaw),0,-cos(camera_yaw))
 	var right := Vector3(cos(camera_yaw),0,-sin(camera_yaw))
 	var direction := right*move.x-forward*move.y
@@ -106,27 +256,32 @@ func _physics_process(delta: float) -> void:
 	player.velocity.z=move_toward(player.velocity.z,direction.z*speed,18.0*delta)
 	if not player.is_on_floor(): player.velocity.y-=15.0*delta
 	player.move_and_slide()
-	player.position.x=clampf(player.position.x,-49.0,49.0)
-	player.position.z=clampf(player.position.z,-49.0,49.0)
+	var mid := 600.0 if get("br") == true else 0.0  # BR island door hai
+	player.position.x=clampf(player.position.x,mid-78.0,mid+78.0)
+	player.position.z=clampf(player.position.z,-78.0,78.0)
 	if direction.length()>0.1: avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-direction.x,-direction.z),minf(1.0,delta*12.0))
 	update_camera(delta)
 func update_camera(delta: float) -> void:
 	var head := player.position+Vector3(0,1.5,0)
-	var offset := Vector3(sin(camera_yaw)*cos(camera_pitch),sin(camera_pitch),cos(camera_yaw)*cos(camera_pitch))*4.6
-	var wanted := head+offset
-	var query := PhysicsRayQueryParameters3D.create(head,wanted)
+	var far: float = driving.cam_dist if driving else 4.6
+	var offset := Vector3(sin(camera_yaw)*cos(camera_pitch),sin(camera_pitch),cos(camera_yaw)*cos(camera_pitch))*far
+	var spot := head+offset
+	var query := PhysicsRayQueryParameters3D.create(head,spot,1)
 	query.exclude = [player.get_rid()]
+	if driving: query.exclude = [player.get_rid(), driving.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty(): wanted = hit.position+(head-hit.position).limit_length(0.4)
+	if not hit.is_empty(): spot = hit.position+(head-hit.position).limit_length(0.4)
 	if not camera_ready:
-		camera.position=wanted
+		camera.position=spot
 		camera_ready=true
 	else:
-		camera.position=camera.position.lerp(wanted,minf(1.0,delta*12.0))
+		camera.position=camera.position.lerp(spot,minf(1.0,delta*12.0))
+	if camera.position.distance_to(head) < 0.3:  # deewar bilkul sir se lagi ho
+		camera.position = head + offset.normalized() * 0.3
 	camera.look_at(head)
-func make_avatar(shirt: Color) -> Node3D:
+func make_avatar(look: int) -> Node3D:
 	var a := Avatar.new()
-	a.shirt = shirt
+	a.look = look
 	return a
 func circle(d: int, fill: Color) -> ImageTexture:
 	var img := Image.create(d,d,false,Image.FORMAT_RGBA8)
@@ -157,6 +312,19 @@ func build_menu(layer: CanvasLayer) -> void:
 	name_box = field(list,"Tumhara naam",saved.get_value("online","name",""),14)
 	room_box = field(list,"Room code (dost ke saath same)",saved.get_value("online","room",""),12)
 	url_box = field(list,"Server link (xxxx.onrender.com)",saved.get_value("online","url",""),200)
+	var pick := Button.new()
+	pick.custom_minimum_size.y = 44
+	pick.text = "CHARACTER: %s  (badalne ke liye dabao)" % Avatar.LOOKS[look_index][0]
+	pick.pressed.connect(func():
+		look_index = (look_index+1) % Avatar.LOOKS.size()
+		if Avatar.LOOKS[look_index][1] == "priya": look_index += 1  # Priya ab kahani ka character hai
+		avatar.set_look(look_index)
+		pick.text = "CHARACTER: %s  (badalne ke liye dabao)" % Avatar.LOOKS[look_index][0]
+		var prefs := ConfigFile.new()
+		prefs.load("user://settings.cfg")
+		prefs.set_value("player","look",look_index)
+		prefs.save("user://settings.cfg"))
+	list.add_child(pick)
 	menu_button(list,"ONLINE KHELO",join_online)
 	menu_button(list,"OFFLINE KHELO",func(): menu.hide())
 	high_quality = saved.get_value("video","high",true)
@@ -224,9 +392,10 @@ func toggle_quality() -> void:
 # ---------- online ----------
 func server_url(text: String) -> String:
 	var u := text.strip_edges().trim_suffix("/")
-	if u.begins_with("https://"): return "wss://"+u.substr(8)
-	if u.begins_with("ws://") or u.begins_with("wss://"): return u
-	return "wss://"+u
+	# phone ka keyboard "Https://" likh deta hai, aur log http:// bhi daal dete hain
+	for pair in [["https://", "wss://"], ["http://", "ws://"], ["wss://", "wss://"], ["ws://", "ws://"]]:
+		if u.to_lower().begins_with(pair[0]): return pair[1] + u.substr(pair[0].length())
+	return "wss://" + u
 func join_online() -> void:
 	if url_box.text.strip_edges()=="":
 		status.text="Pehle server link daalo"
@@ -252,6 +421,7 @@ func disconnect_online(reason: String) -> void:
 	for id in others: others[id].node.queue_free()
 	others.clear()
 	running = false
+	jump_held = false
 	stick = Vector2.ZERO
 	touch_id = -1
 	look_id = -1
@@ -272,20 +442,26 @@ func _process(delta: float) -> void:
 			disconnect_online("Server jawab nahi de raha. Link check karo.")
 			return
 	if state == WebSocketPeer.STATE_CLOSED:
-		disconnect_online("Connection toot gaya. Dobara ONLINE KHELO dabao.")
+		disconnect_online("Connection toot gaya. Dobara ROOM MEIN JUDO dabao.")
 		return
 	if state != WebSocketPeer.STATE_OPEN: return
 	if not join_sent:
 		join_sent = true
-		socket.send_text(JSON.stringify({"t":"join","name":name_box.text,"room":room_box.text}))
+		socket.send_text(JSON.stringify({"t":"join","name":name_box.text,"room":room_code()}))
 	while socket and socket.get_available_packet_count() > 0:
-		handle(JSON.parse_string(socket.get_packet().get_string_from_utf8()))
+		var packet := socket.get_packet()
+		if socket.was_string_packet(): handle(JSON.parse_string(packet.get_string_from_utf8()))
+		else: hear(packet)
 	if not socket or my_id == 0: return
 	send_timer += delta
 	if send_timer >= 1.0/15.0:
 		send_timer = 0.0
 		var p := player.position
 		socket.send_text(JSON.stringify({"t":"s","x":p.x,"y":p.y,"z":p.z,"r":avatar.rotation.y}))
+func room_code() -> String:
+	return room_box.text
+func hear(_packet: PackedByteArray) -> void:
+	pass
 func handle(m) -> void:
 	if typeof(m) != TYPE_DICTIONARY: return
 	match m.get("t",""):
@@ -308,7 +484,7 @@ func handle(m) -> void:
 				others[id].node.queue_free()
 				others.erase(id)
 func add_other(id: int, player_name: String) -> void:
-	var n := make_avatar(Color.from_hsv(fmod(id*0.27,1.0),0.7,0.8))
+	var n := make_avatar(id % Avatar.POLICE)
 	var tag := Label3D.new()
 	tag.text = player_name
 	tag.position.y = 2.25
@@ -318,7 +494,7 @@ func add_other(id: int, player_name: String) -> void:
 	n.add_child(tag)
 	add_child(n)
 	n.position = Vector3(2,0,2)
-	others[id] = {"node":n,"target":Vector3(2,0,2),"angle":0.0}
+	others[id] = {"node":n,"target":Vector3(2,0,2),"angle":0.0,"tag":tag,"name":player_name}
 func _input(event: InputEvent) -> void:
 	if menu.visible:
 		if touch_id != -1 or look_id != -1:
@@ -329,14 +505,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if event.position.distance_to(joystick_base)<100.0 and touch_id==-1:
+			if stick_zone(event.position) and touch_id==-1:
 				touch_id=event.index
+				move_stick(event.position)  # jahan ungli, wahin joystick
 				update_stick(event.position)
 			elif event.position.x>get_viewport().get_visible_rect().size.x*0.45 and look_id==-1 and not over_action_button(event.position):
 				look_id=event.index
 		elif event.index==touch_id:
 			touch_id=-1
 			stick=Vector2.ZERO
+			move_stick(joystick_home)
 			joystick_knob.position=joystick_base-Vector2(22,22)
 		elif event.index==look_id:
 			look_id=-1
@@ -346,6 +524,16 @@ func _input(event: InputEvent) -> void:
 			camera_yaw-=event.relative.x*0.008
 			camera_pitch=clampf(camera_pitch+event.relative.y*0.006,-0.15,0.85)
 
+func stick_zone(pos: Vector2) -> bool:
+	var size := get_viewport().get_visible_rect().size
+	if pos.distance_to(joystick_home) < 100.0: return true
+	return pos.x < size.x * 0.4 and pos.y > size.y * 0.45 and not over_action_button(pos)
+
+var pad: TouchScreenButton
+func move_stick(at: Vector2) -> void:
+	joystick_base = at
+	if pad: pad.position = at - Vector2(60, 60)
+
 func update_stick(pos: Vector2) -> void:
 	var offset=(pos-joystick_base).limit_length(60.0)
 	stick=offset/60.0
@@ -353,4 +541,4 @@ func update_stick(pos: Vector2) -> void:
 
 func over_action_button(pos: Vector2) -> bool:
 	var size=get_viewport().get_visible_rect().size
-	return Rect2(size-Vector2(145,215),Vector2(145,215)).has_point(pos) or Rect2(size-Vector2(140,size.y),Vector2(140,80)).has_point(pos)
+	return Rect2(size-Vector2(220,305),Vector2(100,100)).has_point(pos) or Rect2(size-Vector2(335,120),Vector2(190,120)).has_point(pos) or Rect2(size-Vector2(145,260),Vector2(145,260)).has_point(pos) or Rect2(size-Vector2(140,size.y),Vector2(140,80)).has_point(pos)

@@ -1,9 +1,14 @@
 config_version=5
 
 [application]
-config/name="Premium City"
-run/main_scene="res://main.tscn"
+config/name="IG ARENA"
+config/icon="res://icon.png"
+run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
+
+[audio]
+general/text_to_speech=true
+driver/enable_input=true
 
 [display]
 window/size/viewport_width=960

@@ -1,0 +1,653 @@
+extends "res://scripts/smooth.gd"
+# Battle Royale (offline, bots ke saath): plane -> parachute -> loot -> safe zone -> winner
+const BrBot = preload("res://scripts/br_bot.gd")
+const Events = preload("res://scripts/events.gd")
+const Pass = preload("res://scripts/pass.gd")
+var ENEMIES := 49  # 50 khiladi, LOW mein 30
+var island_cars: Array = []
+const Rank = preload("res://scripts/rank.gd")
+const AIR := 55.0
+# har zone: [chhota hone se pehle ruko, chhota hone ka samay, naya radius, bahar damage/second]
+const ZONES := [[60.0, 35.0, 55.0, 2.0], [45.0, 30.0, 34.0, 4.0], [35.0, 25.0, 18.0, 6.0], [25.0, 20.0, 8.0, 9.0], [20.0, 20.0, 0.0, 14.0]]
+const KINDS := {"pistol": ["PISTOL", Color(0.95, 0.8, 0.3)], "rifle": ["RIFLE", Color(1.0, 0.45, 0.2)], "shotgun": ["SHOTGUN", Color(0.8, 0.35, 1.0)],
+	"ammo": ["GOLI", Color(0.35, 0.8, 1.0)], "medkit": ["MEDKIT", Color(0.35, 1.0, 0.5)]}
+var br := false
+const Island = preload("res://scripts/island.gd")
+var island: Node3D
+var extras: CanvasLayer
+var feed: CanvasLayer
+var event_screen: CanvasLayer
+static var event_shown := false  # app khulne par ek hi baar
+var phase := ""  # plane, fall, ground, over
+var owned := [true, false, false, false]
+var loot: Array = []
+var zone_at := Vector3.ZERO
+var zone_from := Vector3.ZERO
+var zone_next := Vector3.ZERO
+var zone_r := 100.0
+var zone_from_r := 100.0
+var zone_step := 0
+var zone_time := 0.0
+var zone_shrinking := false
+var zone_wall: MeshInstance3D
+var grace := 0.0
+var my_kills := 0
+var alive := 0
+var air := Vector3.ZERO
+var plane: Node3D
+var plane_from := Vector3.ZERO
+var plane_to := Vector3.ZERO
+var plane_t := 0.0
+var chute: MeshInstance3D
+var br_button: Button
+var jump_out: Button
+var br_label: Label
+var end_screen: CanvasLayer
+var kept_bots: Array = []
+var kept_cars: Array = []
+
+func _ready() -> void:
+	super._ready()
+	var view := get_viewport().get_visible_rect().size
+	br_button = card(start_area, "★  BATTLE ROYALE", Vector2(296, 50), Color(0.55, 0.08, 0.1), 20)
+	br_button.position = Vector2(view.x - 314, view.y - 230)
+	br_button.pressed.connect(start_br)
+	var layer: CanvasLayer = punch_button.get_parent()
+	br_label = hud_label(layer, Vector2(182, 16), 18)
+	br_label.hide()
+	jump_out = Button.new()
+	jump_out.text = "KOODO  ▼"
+	jump_out.size = Vector2(220, 80)
+	jump_out.position = Vector2(view.x / 2 - 110, view.y - 130)
+	jump_out.add_theme_font_size_override("font_size", 28)
+	style_button(jump_out, Color(0.9, 0.58, 0.02), Color(1.0, 0.95, 0.7), 16)
+	jump_out.pressed.connect(leap)
+	jump_out.hide()
+	layer.add_child(jump_out)
+	layer.move_child(big_map, -1)
+	layer.move_child(menu, -1)
+	var event_button := card(lobby_ui, "★ EVENT", Vector2(150, 50), Color(0.45, 0.3, 0.02), 17)
+	event_button.position = Vector2(196, 100)
+	event_button.pressed.connect(open_events)
+	var pass_button := card(lobby_ui, "♦ PASS", Vector2(150, 50), Color(0.3, 0.1, 0.42), 17)
+	pass_button.position = Vector2(196, 160)
+	pass_button.pressed.connect(open_pass)
+	if not event_shown:
+		if is_instance_valid(login_screen): login_screen.done.connect(func(_a, _b): open_events(), CONNECT_DEFERRED)
+		else: open_events.call_deferred()
+
+# ---------- event screen ----------
+func open_events() -> void:
+	if br or not menu.visible or is_instance_valid(event_screen): return
+	event_shown = true
+	event_screen = Events.new()
+	event_screen.game = self
+	add_child(event_screen)
+
+func open_pass() -> void:
+	if br or not menu.visible: return
+	if is_instance_valid(event_screen): event_screen.shut()
+	event_screen = Pass.new()
+	event_screen.game = self
+	add_child(event_screen)
+
+# ---------- match shuru / khatam ----------
+func open_spot(limit: float, around := Vector3.ZERO) -> Vector3:
+	if br:
+		var c: Vector3 = around if around != Vector3.ZERO else Island.ORIGIN
+		var x := clampf(c.x - Island.ORIGIN.x + randf_range(-limit, limit), -72.0, 72.0)
+		var z := clampf(c.z + randf_range(-limit, limit), -72.0, 72.0)
+		return Vector3(Island.ORIGIN.x + x, Island.height(Island.ORIGIN.x + x, z) + 0.3, z)
+	for attempt in 60:
+		var p := around + Vector3(randf_range(-limit, limit), 0, randf_range(-limit, limit))
+		p.x = clampf(p.x, -62.0, 62.0)
+		p.z = clampf(p.z, -62.0, 62.0)
+		if not walled(p, 1.0) and free_spot(p): return p + Vector3(0, 0.1, 0)
+	return Vector3(2, 0.1, 2)
+
+func walled(p: Vector3, margin: float) -> bool:
+	for rect: Rect2 in get_meta("footprints", []):
+		if rect.grow(margin).has_point(Vector2(p.x, p.z)): return true
+	return false
+
+func start_br() -> void:
+	if br: return
+	disconnect_online("")
+	menu.hide()
+	br = true
+	if is_instance_valid(island): island.queue_free()
+	if is_instance_valid(extras): extras.queue_free()
+	island = Island.new()
+	add_child(island)
+	extras = preload("res://scripts/extras.gd").new()
+	extras.game = self
+	extras.island = island
+	add_child(extras)
+	if is_instance_valid(feed): feed.queue_free()
+	feed = preload("res://scripts/feed.gd").new()
+	add_child(feed)
+	add_child(preload("res://scripts/intro.gd").new())
+	if driving: leave_car()
+	if inside(): move_to(outside)
+	if partner != "": close_talk()
+	# sheher ke log, police aur traffic hata do (phone halka rahe)
+	for n in npcs:
+		n.visible = false
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	kept_bots = bots.duplicate()
+	for b in kept_bots:
+		b.visible = false
+		b.process_mode = Node.PROCESS_MODE_DISABLED
+	bots.clear()
+	kept_cars = cars.duplicate()
+	for car in kept_cars:
+		if car.ai or car.police:
+			cars.erase(car)
+			car.visible = false
+			car.process_mode = Node.PROCESS_MODE_DISABLED
+	for rect_bubble in bubbles:
+		for l in rect_bubble: l.text = ""
+	wanted = 0
+	health = 100.0
+	dead_time = 0.0
+	owned = [true, false, false, false]
+	ammo = [0, 0, 0, 0]
+	reserve = [0, 0, 0, 0]
+	medkits = 0
+	healing = 0.0
+	set_gun(0)
+	my_kills = 0
+	grace = 6.0
+	zone_at = Island.ORIGIN
+	zone_r = 110.0
+	zone_step = 0
+	zone_time = ZONES[0][0]
+	zone_shrinking = false
+	zone_next = open_spot(25.0)
+	zone_next.y = 0.0
+	spawn_loot()
+	ENEMIES = 29 if pref("settings", "low", false) else 49
+	for at in [[0.0, -20.0], [0.0, 40.0], [-30.0, 6.0], [30.0, 6.0]]:
+		var car := Car.new()
+		car.setup(ride_kind)
+		car.position = island.ground_at(at[0], at[1]) + Vector3(0, 0.3, 0)
+		add_child(car)
+		car.world = self
+		car.home = car.position
+		cars.append(car)
+		island_cars.append(car)
+	for i in ENEMIES:
+		var bot := BrBot.new()
+		bot.game = self
+		bot.home = open_spot(62.0)
+		add_child(bot)
+		bot.process_mode = Node.PROCESS_MODE_DISABLED
+		bots.append(bot)
+	alive = ENEMIES + 1
+	make_zone_wall()
+	make_plane()
+	var z := randf_range(-30.0, 30.0)
+	plane_from = Island.ORIGIN + Vector3(-70, AIR, z)
+	plane_to = Island.ORIGIN + Vector3(70, AIR, -z)
+	plane_t = 0.0
+	air = plane_from
+	phase = "plane"
+	player.position = air
+	camera_ready = false
+	camera_yaw = -PI / 2
+	camera_pitch = 0.55
+
+func end_br() -> void:
+	if driving in island_cars: leave_car()
+	for car in island_cars:
+		cars.erase(car)
+		car.queue_free()
+	island_cars.clear()
+	get_viewport().scaling_3d_scale = 1.0
+	if is_instance_valid(island): island.queue_free()
+	if is_instance_valid(extras): extras.queue_free()
+	if is_instance_valid(feed): feed.queue_free()
+	if not br: return
+	if driving: leave_car()
+	br = false
+	phase = ""
+	for b in bots: b.queue_free()
+	bots.clear()
+	bots.append_array(kept_bots)
+	for b in bots: b.respawn()
+	cars.clear()
+	cars.append_array(kept_cars)
+	for car in cars:
+		car.visible = true
+		car.process_mode = Node.PROCESS_MODE_INHERIT
+		car.position = car.home
+		car.rotation.y = car.home_turn
+		car.speed = 0.0
+	for n in npcs:
+		n.visible = true
+		n.process_mode = Node.PROCESS_MODE_INHERIT
+	for item in loot: item.node.queue_free()
+	loot.clear()
+	for node in [zone_wall, plane, chute, end_screen]:
+		if is_instance_valid(node): node.queue_free()
+	zone_wall = null
+	plane = null
+	chute = null
+	end_screen = null
+	owned = [true, true, true, true]
+	health = 100.0
+	ammo = [0, 12, 30, 6]
+	reserve = [0, 60, 150, 24]
+	medkits = 3
+	set_gun(0)
+	avatar.busy = 0.0
+	player.show()
+	player.position = Vector3(2, 0.1, 2)
+	player.velocity = Vector3.ZERO
+	br_label.hide()
+	jump_out.hide()
+	camera_ready = false
+
+# ---------- cheezein ----------
+func spawn_loot() -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3(0.8, 0.45, 0.5)
+	var mats := {}
+	for key in KINDS:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = KINDS[key][1]
+		mats[key] = m
+	var list := []
+	for i in 9: list.append_array(["pistol", "ammo"])
+	for i in 7: list.append_array(["rifle", "medkit", "ammo"])
+	for i in 5: list.append("shotgun")
+	for kind: String in list:
+		var node := MeshInstance3D.new()
+		node.mesh = box
+		node.material_override = mats[kind]
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = 55.0
+		var tag := Label3D.new()
+		tag.text = KINDS[kind][0]
+		tag.position.y = 0.55
+		tag.font_size = 48
+		tag.pixel_size = 0.005
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.visibility_range_end = 18.0
+		node.add_child(tag)
+		add_child(node)
+		var pos := open_spot(60.0)
+		node.position = pos + Vector3(0, 0.25, 0)
+		loot.append({"kind": kind, "pos": pos, "node": node})
+
+func pick_up() -> void:
+	for item in loot.duplicate():
+		if Vector2(item.pos.x - player.position.x, item.pos.z - player.position.z).length() > 1.4 or absf(player.position.y - item.pos.y) > 2.0: continue
+		var kind: String = item.kind
+		var text := ""
+		var guns := ["pistol", "rifle", "shotgun"]
+		if kind in guns:
+			var index := guns.find(kind) + 1
+			var fresh: bool = not owned[index]
+			owned[index] = true
+			if fresh: ammo[index] = GUNS[index][3]
+			reserve[index] += GUNS[index][3] * 2
+			if gun == 0: set_gun(index)
+			text = "%s mili!" % KINDS[kind][0]
+		elif kind == "ammo":
+			if owned.count(true) == 1: continue  # bina bandook goli bekaar, padi rehne do
+			for i in [1, 2, 3]:
+				if owned[i]: reserve[i] += GUNS[i][3]
+			if gun > 0 and ammo[gun] == 0: start_reload()
+			text = "Goli mili!"
+		else:
+			if medkits >= 5: continue
+			medkits += 1
+			text = "Medkit mila!"
+		message.text = text
+		flash = 1.5
+		item.node.queue_free()
+		loot.erase(item)
+
+func set_gun(index: int) -> void:
+	if br and index > 0 and not owned[index]:
+		message.text = "Pehle yeh hathiyar dhoondo"
+		flash = 1.5
+		return
+	super.set_gun(index)
+
+func next_gun() -> void:
+	if not br:
+		super.next_gun()
+		return
+	var index := gun
+	for i in 4:
+		index = (index + 1) % 4
+		if owned[index]: break
+	set_gun(index)
+
+# ---------- plane aur parachute ----------
+func make_plane() -> void:
+	plane = Node3D.new()
+	add_child(plane)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("c8ced8")
+	paint.metallic = 0.4
+	for item in [[Vector3(9, 1.6, 1.6), Vector3.ZERO], [Vector3(2.2, 0.2, 11), Vector3(0.3, 0, 0)], [Vector3(1.2, 0.2, 4.2), Vector3(-3.9, 0.2, 0)], [Vector3(1.4, 2.0, 0.2), Vector3(-3.9, 1.3, 0)]]:
+		var mesh := BoxMesh.new()
+		mesh.size = item[0]
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.position = item[1]
+		node.material_override = paint
+		plane.add_child(node)
+	var way := plane_to - plane_from
+	plane.position = Vector3(-70, AIR, 0)
+	plane.rotation.y = atan2(-way.z, way.x)
+	var dome := SphereMesh.new()
+	dome.radius = 1.5
+	dome.height = 1.4
+	dome.is_hemisphere = true
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(str(pref("pass", "chute", "e0455a")))
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	chute = MeshInstance3D.new()
+	chute.mesh = dome
+	chute.material_override = cloth
+	chute.visible = false
+	add_child(chute)
+
+func make_zone_wall() -> void:
+	var tube := CylinderMesh.new()
+	tube.top_radius = 1.0
+	tube.bottom_radius = 1.0
+	tube.height = 30.0
+	tube.radial_segments = 64
+	tube.cap_top = false
+	tube.cap_bottom = false
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.2, 0.55, 1.0, 0.22)
+	zone_wall = MeshInstance3D.new()
+	zone_wall.mesh = tube
+	zone_wall.material_override = m
+	zone_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(zone_wall)
+
+func leap() -> void:
+	if phase != "plane": return
+	phase = "fall"
+	air.x = clampf(air.x, Island.ORIGIN.x - 72.0, Island.ORIGIN.x + 72.0)
+	air.z = clampf(air.z, -62.0, 62.0)
+	jump_out.hide()
+
+func land() -> void:
+	phase = "ground"
+	grace = 12.0
+	chute.visible = false
+	var spot := Vector3(air.x, Island.height(air.x, air.z) + 0.3, air.z)
+	player.position = spot
+	player.velocity = Vector3.ZERO
+	camera_ready = false
+	camera_pitch = 0.25
+	for bot in bots:
+		if bot.position.distance_to(spot) < 20.0:
+			var away := open_spot(62.0)
+			for i in 10:
+				if away.distance_to(spot) >= 25.0: break
+				away = open_spot(62.0)
+			bot.position = away
+		bot.process_mode = Node.PROCESS_MODE_INHERIT
+	message.text = "Hathiyar dhoondo! Zone ke andar raho"
+	flash = 3.0
+
+func fly(delta: float) -> void:
+	if phase == "plane":
+		plane_t += delta / 12.0
+		air = plane_from.lerp(plane_to, plane_t)
+		if plane_t > 0.85: leap()
+	else:
+		var move := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") + stick
+		move = move.limit_length(1.0)
+		var open: bool = air.y < 25.0
+		var dir := Vector3(cos(camera_yaw), 0, -sin(camera_yaw)) * move.x + Vector3(sin(camera_yaw), 0, cos(camera_yaw)) * move.y
+		air += dir * (7.0 if open else 12.0) * delta
+		air.y -= (7.0 if open else 17.0) * delta
+		air.x = clampf(air.x, Island.ORIGIN.x - 72.0, Island.ORIGIN.x + 72.0)
+		air.z = clampf(air.z, -62.0, 62.0)
+		chute.visible = open
+		chute.position = air + Vector3(0, 3.8, 0)
+		if air.y <= Island.height(air.x, air.z) + 0.3: land()
+
+# ---------- zone ----------
+func zone_damage() -> float:
+	return ZONES[mini(zone_step, ZONES.size() - 1)][3]
+
+func run_zone(delta: float) -> void:
+	if zone_step < ZONES.size():
+		zone_time -= delta
+		var z: Array = ZONES[zone_step]
+		if zone_shrinking:
+			var k := clampf(1.0 - zone_time / z[1], 0.0, 1.0)
+			zone_at = zone_from.lerp(zone_next, k)
+			zone_r = lerpf(zone_from_r, z[2], k)
+			if zone_time <= 0.0:
+				zone_shrinking = false
+				zone_step += 1
+				if zone_step < ZONES.size():
+					zone_time = ZONES[zone_step][0]
+					# naya gola purane ke andar hi
+					zone_next = zone_at
+					var room: float = maxf(0.0, zone_r - ZONES[zone_step][2]) * 0.6
+					for i in 20:
+						var p := open_spot(room, zone_at)
+						if Vector2(p.x - zone_at.x, p.z - zone_at.z).length() <= room:
+							zone_next = Vector3(p.x, 0, p.z)
+							break
+		elif zone_time <= 0.0:
+			zone_shrinking = true
+			zone_time = z[1]
+			zone_from = zone_at
+			zone_from_r = zone_r
+			message.text = "Zone chhota ho raha hai!"
+			flash = 2.5
+	zone_wall.position = Vector3(zone_at.x, 14.0, zone_at.z)
+	zone_wall.scale = Vector3(maxf(zone_r, 0.2), 1.0, maxf(zone_r, 0.2))
+
+# ---------- ladai ----------
+func br_shot(bot: Node3D, target: Node3D, dist: float) -> void:
+	if phase != "ground": return
+	var mine := target == player
+	bot.body.act("Pistol_Shoot", 0.2)
+	var chance: float = clampf(0.7 - dist / 45.0, 0.15, 0.6) * bot.skill
+	if mine and avatar.crouching: chance *= 0.55
+	var success := randf() < chance
+	var aim := target.position + Vector3(0, 1.1, 0)
+	if not success: aim += Vector3(randf_range(-1.5, 1.5), randf_range(-0.3, 0.8), randf_range(-1.5, 1.5))
+	if bot.position.distance_to(player.position) < 40.0:
+		tracer(bot.position + Vector3(0, 1.35, 0), aim, Color(1.0, 0.45, 0.2))
+		if bot.position.distance_to(player.position) < 25.0:
+			shot_sound.play()
+			var fire := OmniLight3D.new()  # muzzle flash
+			fire.light_color = Color(1.0, 0.65, 0.2)
+			fire.light_energy = 3.0
+			fire.omni_range = 4.0
+			fire.position = bot.position + Vector3(0, 1.35, 0) + (aim - bot.position).normalized() * 0.6
+			add_child(fire)
+			get_tree().create_timer(0.06).timeout.connect(fire.queue_free)
+	if not success: return
+	var power := 0.6 if bot.rifle else 1.0  # burst hai, har goli halki
+	if mine:
+		hurt((3.0 if driving else 6.0) * power)
+		if is_instance_valid(extras): extras.hit_from(bot.position)
+	else:
+		target.last_hit_by = bot.tag
+		target.hit(8.0 * power, false)
+
+func br_killed(bot: Node3D, by_player: bool) -> void:
+	alive -= 1
+	var killer: String = "AAP" if by_player else (bot.last_hit_by if bot.last_hit_by != "" else "ZONE")
+	if is_instance_valid(feed): feed.push(killer, bot.tag, by_player)
+	if by_player:
+		my_kills += 1
+		message.text = "KILL! (%d)" % my_kills
+		flash = 1.5
+	if alive <= 1 and phase != "over": finish_br(true)
+
+func hurt(amount: float) -> void:
+	if br:
+		if phase != "ground": return
+		if health - amount <= 0.0:
+			health = 0.0
+			finish_br(false)
+			return
+	super.hurt(amount)
+
+func crime(target: Node3D) -> void:
+	if not br: super.crime(target)
+
+func finish_br(won: bool) -> void:
+	phase = "over"
+	fire_held = false
+	run_lock = false
+	if driving: leave_car()
+	for b in bots: b.process_mode = Node.PROCESS_MODE_DISABLED
+	message.visible = false
+	if not won: avatar.act("Death01", 60.0)
+	var prize := my_kills * 100 + (1000 if won else 0)
+	reward_br(prize)
+	Events.add(self, "play", 1)
+	Events.add(self, "kill", my_kills)
+	Events.add(self, "win", 1 if won else 0)
+	var got_badges := Pass.match_done(self, my_kills, won)
+	var points := int(pref("stats", "points", 0))
+	var change := Rank.gain(points, 1 if won else alive + 1, my_kills)
+	points = maxi(0, points + change)
+	keep("stats", "points", points)
+	end_screen = CanvasLayer.new()
+	end_screen.layer = 30
+	add_child(end_screen)
+	var view := get_viewport().get_visible_rect().size
+	var back := ColorRect.new()
+	back.color = Color(0.02, 0.035, 0.075, 0.82)
+	back.size = view
+	end_screen.add_child(back)
+	if won: back.add_child(preload("res://scripts/art.gd").new())
+	for item in [["DHAMAKA JEET!" if won else "AAP HAAR GAYE", 52, GOLD if won else Color(1, 0.4, 0.4), 0.12],
+			["Rank  #%d / %d" % [1 if won else alive + 1, ENEMIES + 1], 28, Color.WHITE, 0.32],
+			["Kills: %d     Inaam: ₹%d     Badge: +%d" % [my_kills, prize, got_badges], 22, Color(0.55, 1.0, 0.65), 0.43]]:
+		var l := hud_label(back, Vector2(0, view.y * item[3]), item[1])
+		l.z_index = 1
+		l.text = item[0]
+		l.modulate = item[2]
+		l.size = Vector2(view.x, item[1] + 20)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var rank_line := hud_label(back, Vector2(0, view.y * 0.5), 22)
+	rank_line.text = "BR RANKED:  %s   %d  (%+d)" % [Rank.tier(points)[1], points, change]
+	rank_line.modulate = Color(Rank.tier(points)[2])
+	rank_line.size = Vector2(view.x, 30)
+	rank_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var again := card(back, "DOBARA KHELO  ▶", Vector2(320, 70), Color(0.9, 0.58, 0.02), 24)
+	again.position = Vector2(view.x / 2 - 160, view.y * 0.57)
+	again.pressed.connect(func():
+		end_br()
+		start_br())
+	var home := card(back, "LOBBY", Vector2(320, 58), NAVY, 20)
+	home.position = Vector2(view.x / 2 - 160, view.y * 0.75)
+	home.pressed.connect(func(): disconnect_online(""))
+
+func reward_br(prize: int) -> void:
+	if prize <= 0: return
+	cash += prize
+	keep("game", "cash", cash)
+
+# ---------- battle ke dauran khuli duniya band ----------
+func lobby_changed() -> void:
+	if menu.visible and br: end_br()
+	super.lobby_changed()
+	var title := str(pref("pass", "title", ""))
+	if menu.visible and title != "": level_label.text += "  •  " + title
+
+func liven(delta: float) -> void:
+	if not br: super.liven(delta)
+
+func chatter(delta: float) -> void:
+	if not br: super.chatter(delta)
+
+func move_priya(delta: float) -> void:
+	if not br: super.move_priya(delta)
+
+func can_talk() -> bool:
+	return not br and super.can_talk()
+
+func door_near() -> int:
+	return -1 if br else super.door_near()
+
+func update_mission() -> void:
+	if not br: super.update_mission()
+
+func update_camera(delta: float) -> void:
+	if br and not menu.visible and (phase == "plane" or phase == "fall"):
+		var head := air + Vector3(0, 1.5, 0)
+		var far := 16.0 if phase == "plane" else 8.0
+		var out := Vector3(sin(camera_yaw) * cos(camera_pitch), sin(camera_pitch), cos(camera_yaw) * cos(camera_pitch))
+		camera.fov = 66.0
+		camera.position = head + out * far
+		camera.look_at(head)
+		return
+	super.update_camera(delta)
+
+func _physics_process(delta: float) -> void:
+	if br and phase == "over":
+		for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button]: b.visible = false
+		return
+	super._physics_process(delta)
+	for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button]: b.modulate.a = hud_alpha
+	if not br or menu.visible: return
+	# island ke bahar paani mein girne se roko
+	if phase == "ground":
+		var who: Node3D = player
+		if driving: who = driving
+		who.position.x = clampf(who.position.x, Island.ORIGIN.x - 82.0, Island.ORIGIN.x + 82.0)
+		who.position.z = clampf(who.position.z, -82.0, 82.0)
+	mission_label.visible = false
+	cash_label.visible = false
+	beacon.visible = false
+	call_button.visible = false
+	hurt_time = 10.0  # apne aap health nahi bharti, medkit lagao
+	grace = maxf(0.0, grace - delta)
+	for i in [1, 2, 3]:
+		slots[i].button.modulate.a = 1.0 if owned[i] else 0.3
+	var flying: bool = phase == "plane" or phase == "fall"
+	if flying:
+		fly(delta)
+		if phase != "ground":
+			player.position = air
+			player.velocity = Vector3.ZERO
+			player.visible = phase == "fall"
+			for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button, door_button, lift_button]: b.visible = false
+			for s in slots: s.button.visible = false
+			health_bar.visible = false
+	elif not driving:
+		player.visible = true
+	if is_instance_valid(plane):
+		if phase != "plane": plane_t += delta / 12.0
+		plane.position = plane_from.lerp(plane_to, plane_t)
+		plane.visible = plane_t < 1.2
+	jump_out.visible = phase == "plane"
+	run_zone(delta)
+	if phase == "ground":
+		pick_up()
+		var gap := Vector2(player.position.x - zone_at.x, player.position.z - zone_at.z).length()
+		if gap > zone_r:
+			hurt(zone_damage() * delta)
+			if flash <= 0.0:
+				message.text = "Zone ke BAHAR ho! Andar bhaago"
+				flash = 0.5
+	message.visible = flash > 0.0
+	br_label.visible = true
+	var clock_text := "%d:%02d" % [int(maxf(0.0, zone_time)) / 60, int(maxf(0.0, zone_time)) % 60]
+	br_label.text = "BR RANKED %s\nZINDA %d/%d    KILLS %d\n%s %s" % [Rank.tier(int(pref("stats", "points", 0)))[1], alive, ENEMIES + 1, my_kills, "Zone chhota ho raha" if zone_shrinking else "Zone", clock_text if zone_step < ZONES.size() else ""]

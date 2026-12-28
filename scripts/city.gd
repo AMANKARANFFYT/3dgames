@@ -27,13 +27,15 @@ func build(parent: Node3D) -> void:
 	pole_mesh.bottom_radius = 0.5
 	pole_mesh.height = 1.0
 	make_materials()
+	parent.set_meta("bulb", mats["bulb"])
+	parent.set_meta("warm", mats["warm"])
 	sky()
 	ground()
 	for x in [-1,1]:
 		for z in [-1,1]:
 			var to_cross: float = 0.0 if z < 0 else PI   # sadak ki taraf munh
 			var to_main: float = -x*PI/2
-			building(SMALL, Vector3(x*17,0,z*17), to_cross)
+			if z < 0: building(SMALL, Vector3(x*17,0,z*17), to_cross)
 			building(MID, Vector3(x*36,0,z*17), to_cross)
 			building(BIG, Vector3(x*19,0,z*37), to_main)
 			building(MID if z < 0 else SMALL, Vector3(x*39,0,z*38), to_main)
@@ -56,11 +58,6 @@ func build(parent: Node3D) -> void:
 		for d in [21,40]:
 			bench(Vector3(s*7.7,0.07,-d), -s)
 			bench(Vector3(s*7.7,0.07,d), -s)
-	car(Vector3(3.6,0,-14), false, Color("b3202c"))
-	car(Vector3(-3.6,0,-27), false, Color("e9e9ec"))
-	car(Vector3(3.6,0,22), false, Color("1f4f9c"))
-	car(Vector3(-21,0,3.6), true, Color("17181c"))
-	car(Vector3(29,0,-3.6), true, Color("d99a12"))
 	plant()
 	finish()
 
@@ -216,6 +213,12 @@ func sky() -> void:
 	var shader := Shader.new()
 	shader.code = """
 shader_type sky;
+uniform float night = 0.0;
+uniform float dusk = 0.0;
+uniform vec3 sky_low = vec3(0.68,0.82,0.96);
+uniform vec3 sky_top = vec3(0.10,0.30,0.68);
+uniform vec3 sky_floor = vec3(0.42,0.40,0.36);
+uniform float cloud = 1.0;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){
 	vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
@@ -223,14 +226,17 @@ float noise(vec2 p){
 }
 void sky(){
 	float h = clamp(EYEDIR.y, 0.0, 1.0);
-	vec3 col = mix(vec3(0.68,0.82,0.96), vec3(0.10,0.30,0.68), pow(h, 0.55));
-	if (EYEDIR.y > 0.02) {
+	vec3 col = mix(sky_low, sky_top, pow(h, 0.55));
+	if (EYEDIR.y > 0.02 && cloud > 0.0) {
 		vec2 uv = EYEDIR.xz / (EYEDIR.y + 0.18) * 1.6;
 		float n = 0.0; float a = 0.5;
 		for (int i = 0; i < 5; i++) { n += a*noise(uv); uv *= 2.1; a *= 0.5; }
-		col = mix(col, vec3(1.0), smoothstep(0.48, 0.78, n) * smoothstep(0.02, 0.2, EYEDIR.y));
+		col = mix(col, vec3(1.0), smoothstep(0.48, 0.78, n) * smoothstep(0.02, 0.2, EYEDIR.y) * cloud);
 	}
-	if (EYEDIR.y < 0.0) col = mix(vec3(0.72,0.85,0.96), vec3(0.42,0.40,0.36), clamp(-EYEDIR.y*6.0,0.0,1.0));
+	if (EYEDIR.y < 0.0) col = mix(sky_low, sky_floor, clamp(-EYEDIR.y*6.0,0.0,1.0));
+	col = mix(col, vec3(1.0,0.48,0.30), dusk * pow(1.0 - h, 3.0));
+	col = mix(col, mix(vec3(0.07,0.10,0.20), vec3(0.01,0.02,0.07), h), night);
+	if (EYEDIR.y > 0.05) col += vec3(step(0.996, hash(floor(EYEDIR.xz / (EYEDIR.y + 0.4) * 190.0)))) * night * night;
 	COLOR = col;
 }
 """
@@ -258,6 +264,7 @@ void sky(){
 	we.environment = env
 	root.add_child(we)
 	root.set_meta("world_environment", we)
+	root.set_meta("sky", sm)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48,-35,0)
 	sun.light_color = Color("fff1d8")
@@ -272,7 +279,7 @@ void sky(){
 
 func ground() -> void:
 	box(Vector3(0,-0.25,0), Vector3(160,0.4,160), "grass")
-	solid(Vector3(0,-0.2,0), Vector3(100,0.4,100))
+	solid(Vector3(0,-0.2,0), Vector3(160,0.4,160))
 	box(Vector3(0,-0.02,0), Vector3(140,0.08,10), "road")
 	box(Vector3(0,-0.019,0), Vector3(10,0.08,140), "road")
 	for s in [-1,1]:
@@ -317,7 +324,7 @@ func tower(p: Vector3, size: Vector3, kind: String, hit := true) -> void:
 	box(p+Vector3(0,3.35+h,0), Vector3(size.x+0.5,0.35,size.z+0.5), "roof")
 	box(p+Vector3(1,4.2+h,-1), Vector3(size.x*0.4,1.4,size.z*0.4), "roof")
 	add(pole_mesh, p+Vector3(-size.x*0.25,4.3+h,size.z*0.2), Vector3(1.8,1.6,1.8), "metal")
-	if hit: solid(p+Vector3(0,(h+3.4)/2,0), Vector3(size.x+0.3,h+3.4,size.z+0.3))
+	solid(p+Vector3(0,(h+3.4)/2,0), Vector3(size.x+0.3,h+3.4,size.z+0.3))
 
 func first_mesh(scene: PackedScene) -> Array:
 	var n := scene.instantiate()
@@ -365,61 +372,6 @@ func lamp(p: Vector3, dx: int, dz: int) -> void:
 	add(pole_mesh, p+Vector3(0,2.3,0), Vector3(0.14,4.6,0.14), "dark")
 	box(p+Vector3(0,4.6,0)+dir*0.5, Vector3(0.1+abs(dx)*1.0,0.1,0.1+abs(dz)*1.0), "dark")
 	add(leaf_mesh, p+Vector3(0,4.45,0)+dir*1.0, Vector3(0.45,0.3,0.45), "bulb")
-
-func extrude(points: PackedVector2Array, width: float) -> ArrayMesh:
-	# side se dikhne wala aakaar (z, y) ko chaudai mein kheenchta hai
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	var tris := Geometry2D.triangulate_polygon(points)
-	for side in [-1.0,1.0]:
-		for i in range(0,tris.size(),3):
-			var v := []
-			for k in 3: v.append(Vector3(side*width/2, points[tris[i+k]].y, points[tris[i+k]].x))
-			if (v[2]-v[0]).cross(v[1]-v[0]).x*side < 0: v.reverse()
-			for q in v:
-				st.set_uv(Vector2.ZERO)
-				st.add_vertex(q)
-	var cw := Geometry2D.is_polygon_clockwise(points)
-	for i in points.size():
-		var a2 := points[i]
-		var b2 := points[(i+1)%points.size()]
-		var q := [Vector3(-width/2,a2.y,a2.x), Vector3(width/2,a2.y,a2.x), Vector3(width/2,b2.y,b2.x), Vector3(-width/2,b2.y,b2.x)]
-		var order := [0,1,2,0,2,3] if cw else [0,2,1,0,3,2]
-		for k in order:
-			st.set_uv(Vector2.ZERO)
-			st.add_vertex(q[k])
-	st.generate_normals()
-	st.generate_tangents()
-	st.index()  # box wali meshes ke saath judne ke liye zaroori
-	return st.commit()
-
-func car(p: Vector3, along_x: bool, color: Color) -> void:
-	var paint := "car" + color.to_html(false)
-	mat(paint, color, 0.16, 0.55)
-	var b := Basis(Vector3.UP, PI/2 if along_x else 0.0)
-	var put := func(mesh: Mesh, off: Vector3, size: Vector3, name: String): add(mesh, p+b*off, size, name, b)
-	var body := PackedVector2Array([Vector2(-2.25,0.38),Vector2(-2.3,0.72),Vector2(-2.05,0.9),Vector2(-0.95,1.05),Vector2(1.55,1.1),Vector2(2.2,0.98),Vector2(2.3,0.6),Vector2(2.15,0.34)])
-	var glass := PackedVector2Array([Vector2(-1.05,1.04),Vector2(-0.3,1.55),Vector2(0.85,1.57),Vector2(1.6,1.09)])
-	var roof := PackedVector2Array([Vector2(-0.36,1.53),Vector2(-0.22,1.63),Vector2(0.78,1.65),Vector2(0.95,1.54)])
-	put.call(extrude(body,1.96), Vector3.ZERO, Vector3.ONE, paint)
-	put.call(extrude(glass,1.76), Vector3.ZERO, Vector3.ONE, "window")
-	put.call(extrude(roof,1.78), Vector3.ZERO, Vector3.ONE, paint)
-	put.call(box_mesh, Vector3(0,1.3,0.3), Vector3(1.8,0.48,0.09), paint)
-	put.call(box_mesh, Vector3(0,0.42,0), Vector3(2.0,0.16,4.4), "dark")
-	put.call(box_mesh, Vector3(0,0.68,-2.29), Vector3(0.9,0.18,0.06), "dark")
-	for x in [-0.68,0.68]:
-		put.call(box_mesh, Vector3(x,0.76,-2.25), Vector3(0.42,0.14,0.1), "bulb")
-		put.call(box_mesh, Vector3(x,0.86,2.26), Vector3(0.48,0.13,0.1), "tail")
-	for x in [-1.08,1.08]:
-		put.call(box_mesh, Vector3(x,1.12,-0.85), Vector3(0.24,0.14,0.14), paint)
-	for x in [-0.93,0.93]:
-		for z in [-1.45,1.45]:
-			var turn := b*Basis(Vector3.FORWARD,PI/2)
-			add(pole_mesh, p+b*Vector3(x,0.4,z), Vector3(0.82,0.28,0.82), "tyre", turn)
-			add(pole_mesh, p+b*Vector3(x*1.02,0.4,z), Vector3(0.5,0.3,0.5), "metal", turn)
-	var s := Vector3(4.6,1.6,2.1) if along_x else Vector3(2.1,1.6,4.6)
-	solid(p+Vector3(0,0.8,0), s)
 
 func bench(p: Vector3, face: float) -> void:
 	box(p+Vector3(0,0.55,0), Vector3(0.55,0.08,1.8), "wood")

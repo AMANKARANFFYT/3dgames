@@ -1,3 +1,12 @@
-Premium City 1.4\n\nUpload these files to the root of a GitHub repository. Open Actions > Build Premium City APK > Run workflow. Download PremiumCity-APK from the completed run. Debug APK only; not a signed Play Store release.\n
-## Premium graphics upgrade
-See GRAPHICS_UPGRADE.md for changes. Build via GitHub Actions; not yet tested.
+# Premium City — Godot Project
+
+Godot 4.4+ project. Open `project.godot` in Godot to run the current development build.
+
+## Current foundation
+The project includes a generated 3D city, avatar, vehicles, lobby, combat, HUD, radar/map, mobile touch controls, offline bot foundation and an optional WebSocket room client. The in-game metallic icon renderer is in `scripts/icon.gd` and is used by the lobby/HUD.
+
+## Premium visual references
+- `assets/premium/premium_icon_atlas.png` — premium 3D-style UI icon direction sheet (reference artwork; not yet sliced into individual runtime sprites).
+- `assets/premium/city_key_art.png` — cinematic city key art (reference artwork; not a 3D scene).
+
+See `PREMIUM_VISUAL_PASS.md` and `PREMIUM_ROADMAP.md` for accurate scope and remaining work. This is a development project, not a verified Android APK or a completed production online Battle Royale game.
