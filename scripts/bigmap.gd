@@ -28,10 +28,10 @@ func _draw() -> void:
 		for i in range(1, 8):
 			draw_line(a.position + Vector2(i * a.size.x / 8.0, 0), a.position + Vector2(i * a.size.x / 8.0, a.size.y), Color(1, 1, 1, 0.14))
 			draw_line(a.position + Vector2(0, i * a.size.y / 8.0), a.position + Vector2(a.size.x, i * a.size.y / 8.0), Color(1, 1, 1, 0.14))
-		for h in [[18, -8], [34, -6], [20, 20], [36, 18], [52, 8]]:
-			var roof := Rect2(spot(Vector3(600 + h[0] - 4, 0, h[1] - 3.5)), Vector2(8, 7) * k)
-			draw_rect(Rect2(roof.position + Vector2(3, 3), roof.size), Color(0, 0, 0, 0.45))
-			draw_rect(roof, Color(0.72, 0.29, 0.22))
+		for place in island.PLACES:
+			var at := spot(Vector3(600 + place[1], 0, place[2])) + Vector2(-60, -12)
+			draw_string_outline(font, at, place[0], HORIZONTAL_ALIGNMENT_CENTER, 120, 15, 5, Color.BLACK)
+			draw_string(font, at, place[0], HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Color.WHITE)
 	else:
 		draw_rect(a, GROUND[info[0]])
 	if not game.get("br"):

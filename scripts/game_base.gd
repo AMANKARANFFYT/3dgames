@@ -84,7 +84,7 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var label := Label.new()
-	label.text = "PREMIUM CITY"
+	label.text = "IG ARENA"
 	label.position = Vector2(25,25)
 	label.add_theme_color_override("font_outline_color",Color(0,0,0,0.7))
 	label.add_theme_constant_override("outline_size",6)

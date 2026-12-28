@@ -401,7 +401,7 @@ func plate(parent: Node, pos: Vector2, size: Vector2, fill := NAVY) -> Panel:
 func top_bar(view: Vector2) -> void:
 	var profile := plate(lobby_ui, Vector2(18, 14), Vector2(266, 66), Color("b3123f"))
 	var badge := plate(profile, Vector2(8, 8), Vector2(50, 50), Color(0.55, 0.38, 0.06))
-	var logo := text_at(badge, "PC", Vector2(0, 9), 22, Color.WHITE)
+	var logo := text_at(badge, "IG", Vector2(0, 9), 22, Color.WHITE)
 	logo.size = Vector2(50, 30)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_tag = text_at(profile, "", Vector2(68, 5), 19, Color.WHITE)
@@ -420,7 +420,7 @@ func top_bar(view: Vector2) -> void:
 	profile.add_child(tap)
 
 	var middle := minf(view.x / 2.0, (284.0 + view.x - 326.0) / 2.0)  # chhoti screen par chips se na takraye
-	var title := text_at(lobby_ui, "PREMIUM CITY", Vector2(middle - 130, 20), 28 if view.x >= 1100 else 25, GOLD)
+	var title := text_at(lobby_ui, "IG ARENA", Vector2(middle - 130, 20), 28 if view.x >= 1100 else 25, GOLD)
 	title.size = Vector2(260, 40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 

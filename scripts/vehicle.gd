@@ -532,7 +532,7 @@ func build_bus() -> void:
 		for i in 7: cube(Vector3(0.03, 1.1, 0.09), k.black, Vector3(x * 1.215, 2.22, -3.3 + i * 1.12))
 		cube(Vector3(0.02, 0.1, 8.7), k.chrome, Vector3(x * 1.24, 1.66, 0))
 		cube(Vector3(0.015, 0.12, 8.6), material(Color("ffd24a"), 0.3, 0.5), Vector3(x * 1.238, 0.8, 0))
-		writing("PREMIUM CITY TRANSPORT", Vector3(x * 1.25, 1.3, 0), x * PI / 2, Color.WHITE, 0.005)
+		writing("IG ARENA TRANSPORT", Vector3(x * 1.25, 1.3, 0), x * PI / 2, Color.WHITE, 0.005)
 		cube(Vector3(0.4, 0.16, 0.06), k.lamp, Vector3(x * 0.78, 1.0, -4.52))
 		cube(Vector3(0.18, 0.45, 0.06), tail, Vector3(x * 0.96, 1.15, 4.51))
 		pipe([Vector3(x * 1.15, 2.55, -4.4), Vector3(x * 1.42, 2.55, -4.66), Vector3(x * 1.42, 2.15, -4.68)], 0.03, k.black)

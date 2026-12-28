@@ -19,7 +19,7 @@ func _ready() -> void:
 	back.size = view
 	add_child(back)
 	back.add_child(preload("res://scripts/art.gd").new())
-	text(back, "PREMIUM CITY", 46, GOLD, view.y * 0.12)
+	text(back, "IG ARENA", 46, GOLD, view.y * 0.12)
 	var ready_google := configured()
 	text(back, "Khelne se pehle login karo" if ready_google else "Apna naam likho aur khelo", 20, Color.WHITE, view.y * 0.27)
 	if ready_google:

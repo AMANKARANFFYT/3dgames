@@ -28,7 +28,7 @@ func _ready() -> void:
 			if node.get_child(0).text == "RUN": run_button = node
 			if node.get_child(0).text == "JUMP": jump_button = node
 	for node in layer.find_children("*", "Label", true, false):
-		if node.text == "PREMIUM CITY": node.hide()
+		if node.text == "IG ARENA": node.hide()
 	reload_button = touch_button(layer, "RELOAD", Vector2.ZERO)
 	reload_button.pressed.connect(start_reload)
 	scope_button = touch_button(layer, "SCOPE", Vector2.ZERO)

@@ -110,7 +110,7 @@ func paint() -> void:
 	panel(Rect2(x, 70, w, view.y - 84), Color(0.07, 0.04, 0.18, 0.95), Color("7b2ff7"))
 	# upar ka card: photo, naam, level, UID
 	page.draw_rect(Rect2(x + 10, 80, w - 20, 130), Color("ffc21a"))
-	words("PREMIUM CITY", Vector2(x + 18, 84), 17, Color("1b1035"))
+	words("IG ARENA", Vector2(x + 18, 84), 17, Color("1b1035"))
 	page.draw_rect(Rect2(x + 90, 108, w - 100, 74), Color("f4f1ff"))
 	page.draw_rect(Rect2(x + 18, 108, 66, 66), Color("2a1466"))
 	var who := str(game.pref("online", "name", "Khiladi"))
