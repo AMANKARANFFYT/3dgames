@@ -1,0 +1,8 @@
+{"rules":{
+ "codes":{"$c":{".read":"auth != null",".write":"auth != null && !data.exists() && newData.val() === auth.uid"}},
+ "users":{".read":"auth != null",".indexOn":["kills"],"$u":{".write":"auth.uid === $u"}},
+ "friends":{"$u":{".read":"auth.uid === $u","$o":{".write":"auth.uid === $u || (auth.uid === $o && (!newData.exists() || root.child('sent').child($u).child($o).exists()))"}}},
+ "sent":{"$u":{".write":"auth.uid === $u"}},
+ "blocked":{"$u":{".read":"auth.uid === $u",".write":"auth.uid === $u"}},
+ "inbox":{"$u":{".read":"auth.uid === $u",".write":"auth.uid === $u","$f":{".write":"auth.uid === $f && !root.child('blocked').child($u).child($f).exists()"}}}
+}}

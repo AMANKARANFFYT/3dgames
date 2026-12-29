@@ -1,0 +1,4 @@
+# Web API key
+AIzaSyAj-GZzlilq8PAUyZqYGWvleYyr1peHokI
+# Realtime Database link
+https://ig-arena-351a6-default-rtdb.asia-southeast1.firebasedatabase.app
