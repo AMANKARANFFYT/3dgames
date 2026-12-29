@@ -225,7 +225,7 @@ func _notification(what: int) -> void:
 # phone dheema pade to graphics apne aap halke
 func apply_quality() -> void:
 	super.apply_quality()
-	get_viewport().scaling_3d_scale = 1.0 if high_quality else 0.75
+	get_viewport().scaling_3d_scale = 1.0 if high_quality else 0.65
 
 func watch_speed(delta: float) -> void:
 	fps_label.visible = show_fps
@@ -662,7 +662,7 @@ func set_mode(online: bool) -> void:
 
 func press_start() -> void:
 	if mode == "online": show_panel("room")
-	elif mode == "br": start_br()
+	elif mode == "br": load_br()
 	else: menu.hide()
 
 func start_br() -> void:  # br.gd mein
@@ -1238,3 +1238,34 @@ func punch_action() -> void:
 			best = id
 			near = d.length()
 	if best != 0: socket.send_text(JSON.stringify({"t":"hit","id":best,"g":gun}))
+
+# ---------- Battle Royale loading screen ----------
+var loading: CanvasLayer
+
+func load_br() -> void:
+	if is_instance_valid(loading): return
+	loading = CanvasLayer.new()
+	loading.layer = 100
+	add_child(loading)
+	var view := get_viewport().get_visible_rect().size
+	var back := ColorRect.new()
+	back.color = Color(0.03, 0.05, 0.12)
+	back.size = view
+	loading.add_child(back)
+	var line := ColorRect.new()
+	line.color = Color(1.0, 0.76, 0.2)
+	line.size = Vector2(220, 4)
+	line.position = Vector2(view.x / 2 - 110, view.y * 0.52)
+	loading.add_child(line)
+	for row in [["BATTLE ROYALE", 46, 0.36], ["Island ban raha hai, thoda ruko...", 20, 0.57], ["Tip: safe zone ke andar raho", 16, 0.86]]:
+		var l := Label.new()
+		l.text = row[0]
+		l.add_theme_font_size_override("font_size", row[1])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size = Vector2(view.x, 60)
+		l.position = Vector2(0, view.y * row[2])
+		loading.add_child(l)
+	# screen dikh jaye, phir bhaari map banao
+	for i in 3: await get_tree().process_frame
+	start_br()
+	loading.queue_free()

@@ -357,7 +357,7 @@ func build_menu(layer: CanvasLayer) -> void:
 	list.add_child(pick)
 	menu_button(list,"ONLINE KHELO",join_online)
 	menu_button(list,"OFFLINE KHELO",func(): menu.hide())
-	high_quality = saved.get_value("video","high",true)
+	high_quality = saved.get_value("video","high",false)
 	quality_button = Button.new()
 	quality_button.custom_minimum_size.y = 44
 	quality_button.pressed.connect(toggle_quality)
@@ -410,7 +410,7 @@ func apply_quality() -> void:
 	env.adjustment_contrast = 1.08 if high_quality else 1.05
 	env.fog_density = 0.0018 if high_quality else 0.0025
 	get_viewport().msaa_3d = Viewport.MSAA_2X if high_quality else Viewport.MSAA_DISABLED
-	get_viewport().scaling_3d_scale = 1.0 if high_quality else 0.75
+	get_viewport().scaling_3d_scale = 1.0 if high_quality else 0.65
 	quality_button.text = "GRAPHICS: PREMIUM" if high_quality else "GRAPHICS: SMOOTH"
 func toggle_quality() -> void:
 	high_quality = not high_quality

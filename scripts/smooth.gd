@@ -174,7 +174,7 @@ func apply_quality() -> void:
 	var fine := high_quality
 	Car.lights = fine
 	Avatar.detail = fine
-	get_viewport().scaling_3d_scale = 1.0 if fine else 0.75
+	get_viewport().scaling_3d_scale = 1.0 if fine else 0.65
 	Engine.physics_ticks_per_second = 60 if fine else 30
 	Engine.max_physics_steps_per_frame = 8 if fine else 4
 	Engine.max_fps = 60

@@ -61,11 +61,14 @@ wss.on('connection', ws => {
     if (!m) return;
     if (m.t === 'join' && !room) {
       key = String(m.room || '').trim().toUpperCase().slice(0, 24);
+      const team = (key.match(/-([AB])$/) || [])[1]; // 1234-A aur 1234-B: ek room, do team
+      if (team) key = key.slice(0, -2);
       const r = rooms.get(key) || new Set();
       if (r.size >= 8) return send(ws, { t: 'full' });
       rooms.set(key, r);
       room = r;
-      ws.playerName = String(m.name || 'Khiladi').slice(0, 20);
+      ws.team = team;
+      ws.playerName = String(m.name || 'Khiladi').slice(0, 20) + (team ? ' [' + team + ']' : '');
       send(ws, { t: 'welcome', id, voice: true });
       for (const s of r) {
         send(ws, { t: 'join', id: s.playerId, name: s.playerName });
@@ -81,6 +84,7 @@ wss.on('connection', ws => {
       const v = others().find(s => s.playerId === m.id);
       if (!v || !ws.pos || !v.pos || Math.hypot(v.pos.x - ws.pos.x, v.pos.z - ws.pos.z) > REACH[m.g]) return;
       if (Date.now() < (v.safe || 0)) return;
+      if (ws.team && v.team === ws.team) return; // apni team par goli nahi
       ws.next = Date.now() + WAIT[m.g];
       v.hp -= DAMAGE[m.g];
       const dead = v.hp <= 0;
