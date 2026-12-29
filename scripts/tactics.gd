@@ -14,8 +14,8 @@ func _init(g) -> void:
 func _ready() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var layer: Node = game.punch_button.get_parent()
-	for item in [["DEEWAR", view + Vector2(-294, -298), 74, wall], ["NISHAN", view + Vector2(-382, -190), 66, ping], ["BOLO", Vector2(256, view.y - 88), 66, chat],
-			["LETE", view + Vector2(-306, -202), 70, lie], ["BAG", Vector2(174, view.y - 170), 66, open_bag]]:
+	for item in [["DEEWAR", view + Vector2(-312, -298), 74, wall], ["NISHAN", view + Vector2(-400, -190), 66, ping], ["BOLO", Vector2(256, view.y - 88), 66, chat],
+			["LETE", view + Vector2(-324, -202), 70, lie], ["BAG", Vector2(174, view.y - 170), 66, open_bag]]:
 		var b: TouchScreenButton = game.touch_button(layer, item[0], Vector2.ZERO)
 		game.place(b, item[1], item[2])
 		b.pressed.connect(item[3])

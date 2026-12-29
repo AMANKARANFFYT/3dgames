@@ -18,9 +18,9 @@ func _ready() -> void:
 	wall_button = round_button("DEEWAR x3", Vector2(-500, -500), Color("2f9bff"))
 	wall_button.pressed.connect(throw_wall)
 	wall_button.hide()  # DEEWAR ka button match HUD mein pehle se hai
-	gfx_button = round_button("", Vector2(view.x - 108, 66), Color("5b21b6"))
-	gfx_button.size = Vector2(94, 34)
-	gfx_button.add_theme_font_size_override("font_size", 12)
+	gfx_button = round_button("", Vector2(view.x - 130, 78), Color("5b21b6"))
+	gfx_button.size = Vector2(100, 32)
+	gfx_button.add_theme_font_size_override("font_size", 11)
 	apply_graphics(gfx_button)
 	gfx_button.pressed.connect(func():
 		game.keep("settings", "low", not game.pref("settings", "low", false))

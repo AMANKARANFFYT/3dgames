@@ -44,9 +44,10 @@ func _ready() -> void:
 	voice.volume_db = 3.0
 	add_child(voice)
 	hud = hud_label(layer, Vector2(25, 55), 20)
-	message = hud_label(layer, Vector2(0, size.y * 0.3), 34)
-	message.size = Vector2(size.x, 50)
+	message = hud_label(layer, Vector2(size.x * 0.15, size.y * 0.22), 18)
+	message.size = Vector2(size.x * 0.7, 36)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.move_child(menu, -1)
 	marker = Label3D.new()
 	marker.text = "▼"

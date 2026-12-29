@@ -42,16 +42,16 @@ func _ready() -> void:
 	med_button.pressed.connect(use_medkit)
 	nade_button = touch_button(layer, "NADE", Vector2.ZERO)
 	nade_button.pressed.connect(throw_grenade)
-	place(punch_button, view + Vector2(-222, -222), 108)
-	place(jump_button, view + Vector2(-100, -202), 82)
-	place(sit_button, view + Vector2(-100, -106), 82)
-	place(run_button, view + Vector2(-202, -102), 82)
-	place(scope_button, view + Vector2(-100, -298), 82)
-	place(reload_button, view + Vector2(-294, -98), 76)
-	place(car_button, view + Vector2(-330, -202), 82)
-	place(siren_button, view + Vector2(-222, -222), 82)
+	place(punch_button, view + Vector2(-240, -222), 108)
+	place(jump_button, view + Vector2(-118, -202), 82)
+	place(sit_button, view + Vector2(-118, -106), 82)
+	place(run_button, view + Vector2(-220, -102), 82)
+	place(scope_button, view + Vector2(-118, -298), 82)
+	place(reload_button, view + Vector2(-312, -98), 76)
+	place(car_button, view + Vector2(-348, -202), 82)
+	place(siren_button, view + Vector2(-240, -222), 82)
 	place(med_button, Vector2(174, view.y - 92), 74)
-	place(nade_button, view + Vector2(-202, -298), 74)
+	place(nade_button, view + Vector2(-220, -298), 74)
 	add_child(preload("res://scripts/tactics.gd").new(self))
 	add_child(preload("res://scripts/royale.gd").new(self))
 	gun_button.modulate.a = 0.0
@@ -268,20 +268,24 @@ func _physics_process(delta: float) -> void:
 	if crouching: running = false
 	super._physics_process(delta)
 	var playing := not menu.visible
-	var armed := playing and driving == null and dead_time <= 0.0
+	var phase_now := str(get("phase")) if get("phase") != null else ""
+	var flying := get("br") == true and (phase_now == "plane" or phase_now == "fall")
+	var match_over := get("br") == true and phase_now == "over"
+	var on_ground := playing and not flying and not match_over
+	var armed := on_ground and driving == null and dead_time <= 0.0
 	gun_button.visible = false
-	punch_button.visible = playing and driving == null
-	jump_button.visible = playing
-	run_button.visible = playing
-	sit_button.visible = playing and driving == null
+	punch_button.visible = on_ground and driving == null
+	jump_button.visible = on_ground
+	run_button.visible = on_ground
+	sit_button.visible = on_ground and driving == null
 	scope_button.visible = armed and gun > 0
 	reload_button.visible = armed and gun > 0
-	med_button.visible = playing and offline()
-	radar.visible = playing
-	health_bar.visible = playing
+	med_button.visible = on_ground and offline()
+	radar.visible = playing and not match_over
+	health_bar.visible = on_ground
 	cross.visible = armed and scoped
 	nade_button.visible = armed and grenades > 0
-	armor_label.visible = playing and offline() and (helmet > 0.0 or vest > 0.0)
+	armor_label.visible = on_ground and offline() and (helmet > 0.0 or vest > 0.0)
 	var worn := []
 	if helmet > 0.0: worn.append("HELMET %d%%" % ceili(helmet))
 	if vest > 0.0: worn.append("VEST %d%%" % ceili(vest))
@@ -302,10 +306,11 @@ func _physics_process(delta: float) -> void:
 		if healing <= 0.0 and dead_time <= 0.0:
 			medkits -= 1
 			health = minf(100.0, health + 60.0)
-	med_button.get_child(1).modulate.a = 1.0 if medkits > 0 else 0.3
+	if med_button.get_child_count() > 1: med_button.get_child(1).modulate.a = 1.0 if medkits > 0 else 0.3
 	health_bar.value = health
 	health_bar.modulate = Color(0.96, 0.98, 1.0) if health > 35.0 else Color(1.0, 0.28, 0.26)
 	var info := "MEDKIT %d%s\nGRENADE %d" % [medkits, "  lag raha hai..." if healing > 0.0 else "", grenades]
-	if not offline(): info = ""
-	if wanted > 0: info += "\nWANTED " + "★".repeat(wanted)
+	if not offline() or not on_ground: info = ""
+	if wanted > 0 and on_ground: info += "\nWANTED " + "★".repeat(wanted)
 	hud.text = info
+	hud.visible = on_ground and info != "" 

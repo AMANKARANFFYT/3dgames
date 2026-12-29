@@ -60,7 +60,7 @@ func _draw() -> void:
 		# white next safe-zone direction line & indicator
 		var next_pt := spot(game.zone_next)
 		var gap := Vector2(game.player.position.x - game.zone_at.x, game.player.position.z - game.zone_at.z).length()
-		if gap > game.zone_r * 0.85:
+		if gap > game.zone_r * 0.85 and next_pt.distance_to(size / 2.0) > 1.0:
 			var dir := (next_pt - size / 2.0).normalized()
 			var edge_pt := (size / 2.0 + dir * (r - 6.0)).clamp(Vector2(6, 6), size - Vector2(6, 6))
 			draw_dashed_line(size / 2.0, edge_pt, Color(1, 1, 1, 0.85), 1.5, 4.0)

@@ -878,6 +878,7 @@ func _physics_process(delta: float) -> void:
 			for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button, door_button, lift_button, nade_button]: b.visible = false
 			for s in slots: s.button.visible = false
 			health_bar.visible = false
+			hud.visible = false
 			if emote_button: emote_button.visible = false
 			if phase == "plane":
 				if pad: pad.visible = false

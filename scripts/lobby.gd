@@ -240,7 +240,7 @@ func watch_speed(delta: float) -> void:
 		high_quality = false
 		apply_quality()
 		keep("video", "high", false)
-		message.text = "Game smooth karne ke liye graphics halke kiye (Settings se badlo)"
+		message.text = "Auto-smooth: graphics Low kiye"
 		flash = 3.0
 
 # ---------- gaadi chalane ke button ----------
