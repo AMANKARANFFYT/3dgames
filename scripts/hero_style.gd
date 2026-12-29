@@ -1,0 +1,22 @@
+# har hero ka apna action aur awaaz: [emote, pitch, line]
+const STYLE := {
+	"aman": ["jeet", 1.0, "Aman aa gaya. Aaj jeet apni pakki hai!"],
+	"sheru": ["flex", 0.75, "Sheru naam hai. Shikaar karne aaya hoon."],
+	"rocky": ["boxing", 0.65, "Rocky ready hai. Saamne aao!"],
+	"vicky": ["ishara", 0.95, "Ae! Tu hi hai na mera agla nishana?"],
+	"sunny": ["naach", 1.2, "Sunny ke saath maza hi maza!"],
+	"priya": ["namaste", 1.3, "Namaste! Main Priya, chalo saath khelte hain."],
+	"police": ["salaam", 0.7, "Jai Hind! Duty par haazir hoon."],
+	"anjali": ["taali", 1.45, "Waah! Aaj ka match zabardast hoga."],
+	"kavya": ["ghoomo", 1.35, "Kavya aa gayi. Tayyar ho jao!"],
+	"simran": ["kamar", 1.25, "Simran se muqabla? Soch lo pehle."],
+	"riya": ["hello", 1.55, "Hello! Main Riya. Mujhe yaad kiya?"],
+	"meera": ["dua", 1.2, "Shaant dimaag, pakka nishana."],
+	"neha": ["koodo", 1.5, "Yay! Neha ready hai, chalo chalo!"],
+	"arjun": ["talwar", 0.85, "Arjun ka vaar kabhi khaali nahi jaata."],
+	"kabir": ["hero", 0.8, "Kabir maidan mein hai. Ab seedhi jeet!"],
+	"imran": ["stretch", 0.9, "Thoda warm up, phir poora dhamaka."],
+	"raj": ["bhangra", 1.05, "Balle balle! Raj aa gaya oye!"],
+	"dev": ["jadu", 0.6, "Dev ki shakti dekhne ko tayyar ho?"],
+	"sam": ["udaan", 1.1, "Sam yahan hai. Parachute khol do!"],
+}

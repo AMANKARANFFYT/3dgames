@@ -48,7 +48,7 @@ func rise() -> void:
 func look_for_enemy() -> void:
 	target = null
 	if game.grace > 0.0: return
-	var best := 24.0
+	var best := 40.0 if game.cs else 24.0
 	for other in game.bots:
 		if other.dead: continue
 		var d: float = position.distance_to(other.position)
@@ -59,7 +59,7 @@ func look_for_enemy() -> void:
 func follow_spot() -> Vector3:
 	var side := Vector3(cos(game.camera_yaw), 0, -sin(game.camera_yaw))
 	var back := Vector3(sin(game.camera_yaw), 0, cos(game.camera_yaw))
-	return game.player.position + side * (2.2 if slot == 0 else -2.2) + back * 1.5
+	return game.player.position + side * [2.2, -2.2, 0.0][slot] + back * (3.0 if slot == 2 else 1.5)
 
 func pick_goal() -> void:
 	think = 0.5

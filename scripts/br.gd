@@ -5,7 +5,7 @@ const BrMate = preload("res://scripts/br_mate.gd")
 var mates := []
 const Events = preload("res://scripts/events.gd")
 const Pass = preload("res://scripts/pass.gd")
-var ENEMIES := 49  # 50 khiladi, LOW mein 30
+var ENEMIES := 29  # 30 khiladi, LOW mein 20
 var island_cars: Array = []
 const Rank = preload("res://scripts/rank.gd")
 const AIR := 170.0
@@ -169,7 +169,7 @@ func start_br() -> void:
 	if is_instance_valid(feed): feed.queue_free()
 	feed = preload("res://scripts/feed.gd").new()
 	add_child(feed)
-	add_child(preload("res://scripts/intro.gd").new())
+	if not cs: add_child(preload("res://scripts/intro.gd").new())
 	if driving: leave_car()
 	if inside(): move_to(outside)
 	if partner != "": close_talk()
@@ -212,12 +212,14 @@ func start_br() -> void:
 	zone_next = open_spot(240.0)
 	zone_next.y = 0.0
 	grade(true)
-	spawn_loot()
-	ENEMIES = 29 if pref("settings", "low", false) else 49
+	if not cs: spawn_loot()
+	ENEMIES = 19 if pref("settings", "low", false) else 29
+	if cs: ENEMIES = 4
 	for at in [[0.0, -20.0], [0.0, 48.0], [-30.0, -6.0], [30.0, 0.0], [-320.0, -40.0], [296.0, -90.0], [0.0, 280.0], [-30.0, -300.0],
 			[-300.0, 260.0], [300.0, 172.0], [-190.0, -110.0], [200.0, -180.0], [-110.0, 172.0], [100.0, 182.0], [-196.0, 237.0], [200.0, -60.0],
 			[-520.0, 90.0], [500.0, 20.0], [-430.0, 490.0], [270.0, 540.0], [-180.0, -490.0], [460.0, -410.0], [500.0, 240.0], [-500.0, -420.0],
-			[-620.0, -750.0], [430.0, -690.0], [-750.0, -180.0], [740.0, -240.0], [-700.0, 410.0], [720.0, 460.0], [-380.0, 750.0], [480.0, 780.0]]:
+			[-620.0, -750.0], [430.0, -690.0], [-750.0, -180.0], [740.0, -240.0], [-700.0, 410.0], [720.0, 460.0], [-380.0, 750.0], [480.0, 780.0]].slice(0, 16):
+		if cs: break
 		var car := Car.new()
 		car.setup(ride_kind)
 		car.position = island.ground_at(at[0], at[1]) + Vector3(0, 0.3, 0)
@@ -246,6 +248,7 @@ func start_br() -> void:
 	camera_ready = false
 	camera_yaw = -PI / 2
 	camera_pitch = 0.55
+	if cs: start_cs()
 
 func drop_mates() -> void:
 	for m in mates: m.queue_free()
@@ -253,19 +256,23 @@ func drop_mates() -> void:
 
 # zameen par utarte hi do saathi saath aa jaate hain
 func call_mates() -> void:
-	if not mates.is_empty() or not pref("br", "squad", true): return
-	for i in 2:
+	if not mates.is_empty() or not (cs or pref("br", "squad", true)): return
+	var team: Array = Array(pref("br", "team", ["Sheru", "Rocky"])).duplicate()
+	for spare in ["Sheru", "Rocky", "Vicky"]:
+		if team.size() < 3 and not spare in team: team.append(spare)
+	for i in (3 if cs else 2):
 		var mate := BrMate.new()
 		mate.game = self
 		mate.slot = i
-		mate.tag = ["Sheru", "Rocky"][i]
+		mate.tag = team[i]
 		mate.home = player.position + Vector3(2.0 if i == 0 else -2.0, 0.5, 1.5)
 		add_child(mate)
 		mates.append(mate)
-	message.text = "Squad aa gaya: Sheru aur Rocky"
+	message.text = "Squad aa gaya: " + ", ".join(team.slice(0, mates.size()))
 	flash = 2.5
 
 func end_br() -> void:
+	cs_id += 1
 	drop_mates()
 	if driving in island_cars: leave_car()
 	for car in island_cars:
@@ -610,7 +617,9 @@ func br_killed(bot: Node3D, by_player: bool) -> void:
 		my_kills += 1
 		message.text = "KILL! (%d)" % my_kills
 		flash = 1.5
-	if alive <= 1 and phase != "over": finish_br(true)
+	if alive <= 1 and phase != "over":
+		if cs: end_round(true)
+		else: finish_br(true)
 
 func hurt(amount: float) -> void:
 	if br:
@@ -618,7 +627,8 @@ func hurt(amount: float) -> void:
 		if pref("control", "vibrate", true): Input.vibrate_handheld(60)
 		if health - amount <= 0.0:
 			health = 0.0
-			finish_br(false)
+			if cs: end_round(false)
+			else: finish_br(false)
 			return
 	super.hurt(amount)
 
@@ -680,6 +690,106 @@ func reward_br(prize: int) -> void:
 	if prize <= 0: return
 	cash += prize
 	keep("game", "cash", cash)
+
+# ---------- Clash Squad: 4 vs 4, pehle 4 round ----------
+var wins := 0
+var losses := 0
+var cs_id := 0  # match chhodne par purana timer bekaar
+var arena := Vector3.ZERO
+
+func start_cs() -> void:
+	extras.queue_free()
+	if is_instance_valid(plane): plane.queue_free()
+	if is_instance_valid(chute): chute.visible = false
+	wins = 0
+	losses = 0
+	arena = place_spot(0)
+	arena.y = 0.0
+	new_round()
+
+func new_round() -> void:
+	drop_mates()
+	for b in bots: b.queue_free()
+	bots.clear()
+	phase = "ground"
+	jump_out.hide()
+	avatar.rotation.x = 0.0
+	avatar.busy = 0.0
+	player.show()
+	player.position = open_spot(5.0, arena + Vector3(-18, 0, 0))
+	player.velocity = Vector3.ZERO
+	camera_ready = false
+	camera_pitch = 0.25
+	camera_yaw = -PI / 2
+	health = 100.0
+	owned = [true, true, true, false, false]
+	ammo = [0, 12, 30, 0, 0]
+	reserve = [0, 60, 150, 0, 0]
+	grenades = 2
+	medkits = 1
+	set_gun(2)
+	grace = 4.0
+	zone_at = arena
+	zone_next = arena
+	zone_r = 45.0
+	zone_step = ZONES.size()
+	zone_shrinking = false
+	for i in 4:
+		var bot := BrBot.new()
+		bot.game = self
+		bot.home = open_spot(6.0, arena + Vector3(20, 0, 0))
+		add_child(bot)
+		bot.arm()
+		bots.append(bot)
+	alive = 5
+	message.text = "ROUND %d" % (wins + losses + 1)
+	flash = 2.5
+
+func end_round(won: bool) -> void:
+	phase = "over"
+	fire_held = false
+	run_lock = false
+	for b in bots + mates: b.process_mode = Node.PROCESS_MODE_DISABLED
+	if won: wins += 1
+	else:
+		losses += 1
+		avatar.act("Death01", 3.0)
+	if wins >= 4 or losses >= 4:
+		finish_cs()
+		return
+	message.text = "ROUND JEETA!" if won else "ROUND HAARA"
+	message.visible = true
+	var id := cs_id
+	get_tree().create_timer(3.0, false).timeout.connect(func():
+		if br and cs and id == cs_id: new_round())
+
+func finish_cs() -> void:
+	var won := wins > losses
+	message.visible = false
+	var prize := 800 if won else 200
+	reward_br(prize)
+	Events.add(self, "play", 1)
+	Events.add(self, "win", 1 if won else 0)
+	end_screen = CanvasLayer.new()
+	end_screen.layer = 30
+	add_child(end_screen)
+	var view := get_viewport().get_visible_rect().size
+	var back := ColorRect.new()
+	back.color = Color(0.02, 0.035, 0.075, 0.85)
+	back.size = view
+	end_screen.add_child(back)
+	var l := hud_label(back, Vector2(0, view.y * 0.2), 40)
+	l.text = "%s   %d - %d\nInaam: ₹%d" % ["SQUAD JEETA!" if won else "SQUAD HAARA", wins, losses, prize]
+	l.size = Vector2(view.x, 130)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var again := card(back, "DOBARA KHELO  ▶", Vector2(320, 70), Color(0.9, 0.58, 0.02), 24)
+	again.position = Vector2(view.x / 2 - 160, view.y * 0.57)
+	again.pressed.connect(func():
+		end_br()
+		start_br())
+	var home := card(back, "LOBBY", Vector2(320, 58), NAVY, 20)
+	home.position = Vector2(view.x / 2 - 160, view.y * 0.75)
+	home.pressed.connect(func(): disconnect_online(""))
 
 # ---------- battle ke dauran khuli duniya band ----------
 func lobby_changed() -> void:
@@ -770,4 +880,4 @@ func _physics_process(delta: float) -> void:
 	message.visible = flash > 0.0
 	br_label.visible = true
 	var clock_text := "%d:%02d" % [int(maxf(0.0, zone_time)) / 60, int(maxf(0.0, zone_time)) % 60]
-	br_label.text = "BR RANKED %s\nZINDA %d/%d    KILLS %d\n%s %s" % [Rank.tier(int(pref("stats", "points", 0)))[1], alive, ENEMIES + 1, my_kills, "Zone chhota ho raha" if zone_shrinking else "Zone", clock_text if zone_step < ZONES.size() else ""]
+	br_label.text = "CLASH SQUAD\nAAP %d  -  %d DUSHMAN\nBache dushman: %d" % [wins, losses, alive - 1] if cs else "BR RANKED %s\nZINDA %d/%d    KILLS %d\n%s %s" % [Rank.tier(int(pref("stats", "points", 0)))[1], alive, ENEMIES + 1, my_kills, "Zone chhota ho raha" if zone_shrinking else "Zone", clock_text if zone_step < ZONES.size() else ""]

@@ -100,12 +100,12 @@ func pick_goal() -> void:
 func look_for_enemy() -> void:
 	target = null
 	if not armed or game.grace > 0.0: return
-	var best := 22.0
+	var best := 40.0 if game.cs else 22.0
 	var d: float = position.distance_to(game.player.position)
 	if d < best and game.clear_line(position, game.player.position):
 		best = d
 		target = game.player
-	for other in game.bots + game.mates:
+	for other in (game.mates if game.cs else game.bots + game.mates):
 		if other == self or other.dead: continue
 		var od: float = position.distance_to(other.position)
 		# aapas mein kam door se, taaki match jaldi khatam na ho

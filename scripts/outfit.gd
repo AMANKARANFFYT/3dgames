@@ -5,6 +5,7 @@ uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform sampler2D bump : hint_normal;
 uniform vec3 trim : source_color;
 uniform int pattern;
+uniform float lux;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p) {
 	vec2 i = floor(p);
@@ -24,6 +25,10 @@ void fragment() {
 	if (pattern == 1) mark = smoothstep(0.56, 0.62, noise(UV * 14.0) * 0.7 + noise(UV * 37.0) * 0.3);
 	if (pattern == 2) mark = step(0.5, fract((UV.x + UV.y) * 60.0)) * step(0.5, fract((UV.x - UV.y) * 60.0)) * 0.3;
 	if (pattern == 3) mark = smoothstep(0.7, 0.9, sin(UV.x * 110.0) * sin(UV.y * 110.0));
+	if (pattern == 4) mark = step(0.6, fract(UV.y * 34.0));
+	if (pattern == 5) mark = step(0.86, fract(UV.x * 48.0));
+	if (pattern == 6) mark = max(step(0.7, fract(UV.x * 30.0)), step(0.7, fract(UV.y * 30.0))) * 0.7;
+	if (pattern == 7) mark = 1.0 - smoothstep(0.2, 0.28, length(fract(UV * 30.0) - 0.5));
 	if (pant || shoe) mark = 0.0;
 	vec3 dye = mix(pow(COLOR.rgb, vec3(2.2)), trim, mark);
 	float detail = 1.0 + weave * (pant ? 0.14 : 0.08) + (noise(UV * 180.0) - 0.5) * 0.14;
@@ -32,7 +37,10 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 1.6;
 	ROUGHNESS = mix(0.7, shoe ? 0.28 : (pant ? 0.88 : 0.62), on);
 	SPECULAR = shoe ? 0.6 : 0.35;
-	RIM = 0.3 * on;
+	METALLIC = 0.35 * lux * mark * on;
+	float sweep = pow(max(0.0, sin(UV.y * 9.0 - TIME * 1.8)), 24.0);
+	EMISSION = (trim * mark * 0.3 + trim * sweep * 0.25) * lux * on;
+	RIM = (0.3 + 0.35 * lux) * on;
 	RIM_TINT = 0.8;
 }"""
 const CAPE := """shader_type spatial;
@@ -79,6 +87,9 @@ func _ready() -> void:
 		for i in 5:
 			var a := TAU * i / 5.0
 			add(cone(0.015, 0.055), glow, 0.3, "Head", Vector3(cos(a) * 0.093, 0.25, sin(a) * 0.093))
+	if "cap" in parts:
+		add(dome(0.108), Color(b[1]), 0.0, "Head", Vector3(0, 0.135, 0.0), Vector3(1.0, 0.85, 1.1), Vector3.ZERO, 0.0)
+		add(box(Vector3(0.11, 0.012, 0.08)), dark, 0.0, "Head", Vector3(0, 0.14, -0.135), Vector3.ONE, Vector3.ZERO, 0.0)
 	for side in [-1.0, 1.0]:
 		var s := "R " if side > 0.0 else "L "
 		if "pads" in parts:
@@ -124,7 +135,9 @@ func paint(tones: Array) -> void:
 				cloth.set_shader_parameter("tex", mat.get("albedo_texture"))
 				if mat.get("normal_enabled"): cloth.set_shader_parameter("bump", mat.get("normal_texture"))
 				cloth.set_shader_parameter("trim", Color(preload("res://scripts/bundles.gd").FULL[av.bundle][4]))
-				cloth.set_shader_parameter("pattern", PATTERN.get(av.bundle, 0))
+				var info: Array = preload("res://scripts/bundles.gd").FULL[av.bundle]
+				cloth.set_shader_parameter("pattern", info[6] if info.size() > 6 else PATTERN.get(av.bundle, 0))
+				cloth.set_shader_parameter("lux", clampf((info[7] - 300) / 500.0, 0.0, 1.0) if info.size() > 7 else 0.8)
 				mat = cloth
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mi.mesh.surface_get_format(i) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 			mesh.surface_set_material(i, source)

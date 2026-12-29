@@ -3,8 +3,18 @@ extends "res://scripts/store.gd"
 const Wheel = preload("res://scripts/wheel.gd")
 var page_no := 0
 
+func _ready() -> void:
+	layer = 15
+	tab = "kapde"
+	draw_page()
+
 func mine() -> Array:
 	var all := []
+	if tab == "kapde":
+		for key in Bundles.FULL:
+			var k: Array = Bundles.FULL[key]
+			if k.size() > 7: all.append(["kapde", key, k[0], k[1], k[7]])
+		return all
 	for c in CHUTES: all.append(["chute", c[1], c[0], c[1]])
 	for p in GRAND_AND_OTHER() + Wheel.WHEEL:
 		if p[1] in ["chute", "title"]: all.append([p[1], str(p[2]), p[0], p[3]])
@@ -41,19 +51,21 @@ func draw_page() -> void:
 	sheet.position = Vector2((view.x - 920) / 2.0, (view.y - 510) / 2.0)
 	page.add_child(sheet)
 	words("VAULT", Vector2(0, 2), 34, GOLD)
-	for item in [["bundle", "BUNDLE", 200], ["chute", "PARACHUTE", 360], ["title", "KHITAB", 520]]:
+	for item in [["bundle", "BUNDLE", 200], ["chute", "PARACHUTE", 360], ["title", "KHITAB", 520], ["kapde", "KAPDE", 680]]:
 		var key: String = item[0]
 		button(item[1], Vector2(item[2], 2), Vector2(150, 46), Color(0.5, 0.33, 0.02) if tab == key else Color(0.05, 0.09, 0.17)).pressed.connect(func():
 			tab = key
 			page_no = 0
 			draw_page.call_deferred())
 	button("✕", Vector2(862, 0), Vector2(58, 48), Color(0.45, 0.08, 0.1)).pressed.connect(shut)
+	words("₹ %d" % game.cash, Vector2(0, 468), 20, Color(0.55, 1.0, 0.65))
+	words(note, Vector2(150, 472), 17, GOLD)
 	var list := mine()
 	var pages := maxi(1, ceili(list.size() / 8.0))
 	page_no = page_no % pages
 	for i in mini(8, list.size() - page_no * 8):
 		var a: Array = list[page_no * 8 + i]
-		item_card(i, a[2], a[0], a[1], a[3], 0)
+		item_card(i, a[2], a[0], a[1], a[3], a[4] if a.size() > 4 else 0)
 	if list.is_empty():
 		words("Yahan abhi kuch nahi.\nSTORE ya SPIN se apna pehla item lo!", Vector2(290, 220), 20, Color.WHITE)
 	if pages > 1:

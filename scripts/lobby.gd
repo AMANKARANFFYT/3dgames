@@ -4,6 +4,7 @@ const UiSkin = preload("res://scripts/skin.gd")
 const LobbyFx = preload("res://scripts/lobby_fx.gd")
 const ModeScreen = preload("res://scripts/mode_screen.gd")
 var mode := "br"
+var cs := false  # Clash Squad chal raha hai
 var mode_card: Button
 var stage_fx: Node3D
 var squad_box: Control
@@ -592,17 +593,41 @@ func squad_panel(view: Vector2) -> void:
 	lobby_ui.add_child(squad_box)
 	fill_squad()
 
+var stage_mates: Array = []
+var squad_on := true
+
+# squad on ho to Sheru aur Rocky hero ke saath khade dikhein
+func show_mates() -> void:
+	if not stage_fx: return
+	if stage_mates.is_empty():
+		for i in 2:
+			var mate := Avatar.new()
+			mate.look = i + 1
+			stage_fx.add_child(mate)
+			mate.position = Vector3(1.25 if i == 0 else -1.25, 0.0, 0.8)
+			mate.rotation.y = -0.25 if i == 0 else 0.25
+			stage_mates.append(mate)
+	squad_on = pref("br", "squad", true)
+
 func fill_squad() -> void:
+	show_mates()
 	for c in squad_box.get_children(): c.free()
 	var on: bool = pref("br", "squad", true)
-	plate(squad_box, Vector2.ZERO, Vector2(178, 172), Color(0.02, 0.07, 0.18, 0.8))
+	var team: Array = pref("br", "team", ["Sheru", "Rocky"])
+	plate(squad_box, Vector2.ZERO, Vector2(178, 214), Color(0.02, 0.07, 0.18, 0.8))
 	text_at(squad_box, "SQUAD", Vector2(14, 8), 15, GOLD)
 	for i in 2:
 		var row := plate(squad_box, Vector2(10, 34 + i * 44), Vector2(158, 38), Color(0.07, 0.16, 0.34, 0.9) if on else Color(0.1, 0.1, 0.12, 0.8))
-		text_at(row, ["Sheru", "Rocky"][i] if on else "khaali", Vector2(12, 8), 15, Color.WHITE)
+		text_at(row, str(team[i]) if on and i < team.size() else "khaali", Vector2(12, 8), 15, Color.WHITE)
 		if on: text_at(row, "●", Vector2(132, 8), 15, Color("5dff8a"))
 	var b := card(squad_box, "SOLO KHELO" if on else "+ SAATHI BULAO", Vector2(158, 36), BLUE, 13)
 	b.position = Vector2(10, 126)
+	var hire := card(squad_box, "RECRUIT", Vector2(158, 36), NAVY, 13)
+	hire.position = Vector2(10, 170)
+	hire.pressed.connect(func():
+		var screen = load("res://scripts/recruit.gd").new()
+		screen.game = self
+		lobby_ui.add_child(screen))
 	b.pressed.connect(func():
 		keep("br", "squad", not on)
 		fill_squad.call_deferred())
@@ -662,7 +687,9 @@ func set_mode(online: bool) -> void:
 
 func press_start() -> void:
 	if mode == "online": show_panel("room")
-	elif mode == "br": load_br()
+	elif mode == "br" or mode == "cs":
+		cs = mode == "cs"
+		load_br()
 	else: menu.hide()
 
 func start_br() -> void:  # br.gd mein
@@ -758,7 +785,9 @@ func character_panel() -> void:
 		if not playable(i): continue
 		var index := i
 		var b := card(g, Avatar.LOOKS[i][0], Vector2(160, 46), NAVY, 17)
-		b.pressed.connect(func(): set_character(index))
+		b.pressed.connect(func():
+			set_character(index)
+			intro_hero())
 		look_buttons[i] = b
 
 var ride_buttons := {}
@@ -913,6 +942,14 @@ func build_stage() -> void:
 	stage_avatar.position = STAGE
 	stage_avatar.rotation.y = 0.65
 	stage_avatar.set_gun("Rifle")
+	show_mates()
+	var idle := Timer.new()
+	idle.wait_time = 9.0
+	idle.autostart = true
+	idle.timeout.connect(func():
+		if menu.visible and stage_avatar.is_visible_in_tree():
+			preload("res://scripts/emote.gd").play(stage_avatar, HeroStyle.STYLE[Avatar.LOOKS[look_index][1]][0]))
+	add_child(idle)
 	show_ride()
 
 func show_ride() -> void:
@@ -935,11 +972,20 @@ func set_character(index: int) -> void:
 	keep("player", "look", index)
 	refresh_choices()
 
+const HeroStyle = preload("res://scripts/hero_style.gd")
+
+# hero chunte hi uska apna action aur awaaz
+func intro_hero() -> void:
+	var style: Array = HeroStyle.STYLE[Avatar.LOOKS[look_index][1]]
+	preload("res://scripts/emote.gd").play(stage_avatar, style[0])
+	speak(style[2], style[1])
+
 func change_look(step: int) -> void:
 	var n := Avatar.LOOKS.size()
 	var next := posmod(look_index + step, n)
 	while not playable(next): next = posmod(next + step, n)
 	set_character(next)
+	intro_hero()
 
 func choose_ride(kind: String, color: int) -> void:
 	if driving and driving == my_ride: leave_car()
@@ -1094,8 +1140,22 @@ var sent_room := ""
 func room_code() -> String:
 	return sent_room
 
+var emote_button: TouchScreenButton
+
+# match mein: dabao to hero apna action kare
+func update_emote_button() -> void:
+	if not emote_button:
+		var view := get_viewport().get_visible_rect().size
+		emote_button = touch_button(punch_button.get_parent(), "EMOTE", Vector2(130, view.y * 0.44), Color(0.45, 0.2, 0.6, 0.8))
+		emote_button.pressed.connect(func():
+			if dead_time <= 0.0 and not driving:
+				preload("res://scripts/emote.gd").play(avatar, HeroStyle.STYLE[Avatar.LOOKS[look_index][1]][0]))
+	emote_button.visible = not menu.visible and not driving and not big_map.visible
+
 # lobby mein camera stage ko dekhta hai
 func update_camera(delta: float) -> void:
+	update_emote_button()
+	for mate in stage_mates: mate.visible = squad_on and open_panel == ""
 	stage_fx.visible = menu.visible
 	if not menu.visible:
 		if driving and car_view == 2:  # bonnet view
@@ -1257,7 +1317,7 @@ func load_br() -> void:
 	line.size = Vector2(220, 4)
 	line.position = Vector2(view.x / 2 - 110, view.y * 0.52)
 	loading.add_child(line)
-	for row in [["BATTLE ROYALE", 46, 0.36], ["Island ban raha hai, thoda ruko...", 20, 0.57], ["Tip: safe zone ke andar raho", 16, 0.86]]:
+	for row in [["CLASH SQUAD" if cs else "BATTLE ROYALE", 46, 0.36], ["Island ban raha hai, thoda ruko...", 20, 0.57], ["Tip: 4 round jeeto" if cs else "Tip: safe zone ke andar raho", 16, 0.86]]:
 		var l := Label.new()
 		l.text = row[0]
 		l.add_theme_font_size_override("font_size", row[1])

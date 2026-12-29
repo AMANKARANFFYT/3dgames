@@ -44,7 +44,7 @@ func item_card(i: int, title: String, kind: String, key: String, tone: String, p
 	var pos := Vector2((i % 4) * 232.0, 66.0 + (i / 4) * 204.0)
 	box(pos, Vector2(222, 194), Color(tone).darkened(0.7))
 	var art := TextureRect.new()
-	art.texture = Icon.badge({"bundle": "character", "chute": "chute", "title": "event"}[kind], Color(tone), 128)
+	art.texture = Icon.badge({"kapde": "character", "bundle": "character", "chute": "chute", "title": "event"}[kind], Color(tone), 128)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.position = pos + Vector2(63, 8)
@@ -54,7 +54,7 @@ func item_card(i: int, title: String, kind: String, key: String, tone: String, p
 	l.size = Vector2(222, 22)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var has: bool = game.pref("luck", key, false)
-	var on: bool = str(game.pref("pass", kind, "")) == key
+	var on: bool = str(game.pref("pass", "bundle" if kind == "kapde" else kind, "")) == key
 	var text := "PEHNA HAI ✓" if on else ("PEHNO" if has else ("₹%d" % price if price > 0 else "LUCK ROYALE"))
 	var b := button(text, pos + Vector2(16, 144), Vector2(190, 40), Color(0.06, 0.4, 0.22) if has else Color(0.85, 0.5, 0.02))
 	b.disabled = not has and price == 0
@@ -71,6 +71,7 @@ func take(kind: String, key: String, price: int) -> void:
 		game.keep("game", "cash", game.cash)
 		game.keep("luck", key, true)
 		game.cash_chip.text = "₹ %d" % game.cash
-	game.keep("pass", kind, "" if kind == "bundle" and str(game.pref("pass", kind, "")) == key else key)
-	if kind == "bundle": game.wear()
+	var slot := "bundle" if kind == "kapde" else kind
+	game.keep("pass", slot, "" if slot == "bundle" and str(game.pref("pass", slot, "")) == key else key)
+	if slot == "bundle": game.wear()
 	draw_page.call_deferred()

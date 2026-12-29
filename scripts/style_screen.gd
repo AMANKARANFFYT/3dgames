@@ -28,7 +28,7 @@ func draw_page() -> void:
 	close.pressed.connect(queue_free)
 	box.add_child(close)
 	var full: Dictionary = preload("res://scripts/bundles.gd").FULL
-	row(box, "FULL BUNDLE", ["UTAARO"] + full.values().map(func(x): return x[0]), "pass", "bundle", [""] + full.keys(), 0)
+	row(box, "FULL BUNDLE", ["UTAARO"] + full.values().slice(0, 5).map(func(x): return x[0]), "pass", "bundle", [""] + full.keys().slice(0, 5), 0)
 	row(box, "PET", Pet.PETS.map(func(p): return p[0]), "pet", "id", [0, 1, 2, 3, 4], 0)
 	row(box, "GUN SKIN", SKINS.map(func(s): return s[0]), "skin", "gun", [0, 1, 2, 3, 4], 0)
 	row(box, "BUTTON SIZE", ["CHHOTA", "NORMAL", "BADA"], "hud", "size", [0.85, 1.0, 1.2], 1)
