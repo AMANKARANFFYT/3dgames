@@ -1,4 +1,0 @@
-Models: Quaternius (quaternius.com) - CC0 1.0 Public Domain.
-Downtown City MegaKit, Stylized Nature MegaKit, Universal Animation Library.
-People: Microsoft Rocketbox avatar library - MIT License (assets/people/LICENSE.txt).
-Police voice line: generated with eSpeak NG. Siren and gun sounds: generated in code.
