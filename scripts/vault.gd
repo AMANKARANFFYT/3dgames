@@ -44,7 +44,7 @@ func draw_page() -> void:
 	if page: page.queue_free()
 	var view := get_viewport().get_visible_rect().size
 	page = ColorRect.new()
-	page.color = Color(0.03, 0.05, 0.14, 0.98)
+	page.color = Color(0.03, 0.05, 0.14, 1.0)
 	page.size = view
 	add_child(page)
 	sheet = Control.new()

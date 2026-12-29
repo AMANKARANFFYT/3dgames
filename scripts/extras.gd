@@ -7,6 +7,7 @@ var timer := 30.0
 var warn := 0.0
 var ring: MeshInstance3D
 var wall_button: Button
+var gfx_button: Button
 var walls := 3
 var step: AudioStreamPlayer
 var step_wait := 0.0
@@ -14,14 +15,16 @@ var step_wait := 0.0
 func _ready() -> void:
 	layer = 8
 	var view := get_viewport().get_visible_rect().size
-	wall_button = round_button("DEEWAR x3", Vector2(view.x - 440, view.y - 92), Color("2f9bff"))
+	wall_button = round_button("DEEWAR x3", Vector2(-500, -500), Color("2f9bff"))
 	wall_button.pressed.connect(throw_wall)
-	var gfx := round_button("", Vector2(view.x - 110, 84), Color("5b21b6"))
-	gfx.size = Vector2(90, 40)
-	apply_graphics(gfx)
-	gfx.pressed.connect(func():
+	wall_button.hide()  # DEEWAR ka button match HUD mein pehle se hai
+	gfx_button = round_button("", Vector2(view.x - 108, 66), Color("5b21b6"))
+	gfx_button.size = Vector2(94, 34)
+	gfx_button.add_theme_font_size_override("font_size", 12)
+	apply_graphics(gfx_button)
+	gfx_button.pressed.connect(func():
 		game.keep("settings", "low", not game.pref("settings", "low", false))
-		apply_graphics(gfx))
+		apply_graphics(gfx_button))
 	var data := PackedByteArray()
 	var soft := 0.0
 	for i in 1400:
@@ -52,7 +55,9 @@ func say(text: String) -> void:
 	game.flash = 2.5
 
 func _process(delta: float) -> void:
-	if game.phase != "ground": return
+	if is_instance_valid(gfx_button):
+		gfx_button.visible = is_instance_valid(game) and game.br and not game.menu.visible and game.phase != "over"
+	if not is_instance_valid(game) or not game.br or game.menu.visible or game.phase != "ground": return
 	step_wait -= delta
 	var speed: float = Vector2(game.player.velocity.x, game.player.velocity.z).length()
 	if step_wait <= 0.0 and speed > 1.0 and game.player.is_on_floor() and not game.driving:

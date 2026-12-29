@@ -5,7 +5,7 @@ const SIZE := 72
 static var cache := {}
 
 static func box(fill: Color, edge: Color, corner := 12, width := 1, accent := Color(0, 0, 0, 0)) -> StyleBoxTexture:
-	corner = mini(corner, 20)
+	corner = mini(corner, 7)
 	var key := "%s|%s|%d|%d|%s" % [fill, edge, corner, width, accent]
 	if not cache.has(key):
 		var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
@@ -41,7 +41,7 @@ static func _round(p: Vector2, half: Vector2, r: float) -> float:
 static func theme() -> Theme:
 	var font := FontVariation.new()
 	font.base_font = ThemeDB.fallback_font
-	font.variation_embolden = 0.55
+	font.variation_embolden = 0.42
 	font.spacing_glyph = 1
 	var t := Theme.new()
 	t.default_font = font

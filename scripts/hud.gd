@@ -12,7 +12,7 @@ var run_button: TouchScreenButton
 var jump_button: TouchScreenButton
 var nade_button: TouchScreenButton
 var armor_label: Label
-const SLOT := Vector2(76, 60)
+const SLOT := Vector2(68, 54)
 var radar: Control
 var health_bar: ProgressBar
 var ammo_label: Label
@@ -42,16 +42,16 @@ func _ready() -> void:
 	med_button.pressed.connect(use_medkit)
 	nade_button = touch_button(layer, "NADE", Vector2.ZERO)
 	nade_button.pressed.connect(throw_grenade)
-	place(punch_button, view + Vector2(-240, -240), 116)
-	place(jump_button, view + Vector2(-108, -205), 92)
-	place(sit_button, view + Vector2(-108, -100), 92)
-	place(run_button, view + Vector2(-215, -108), 92)
-	place(scope_button, view + Vector2(-108, -312), 92)
-	place(reload_button, view + Vector2(-325, -100), 84)
-	place(car_button, view + Vector2(-350, -212), 92)
-	place(siren_button, view + Vector2(-228, -228), 92)
-	place(med_button, Vector2(195, view.y - 100), 84)
-	place(nade_button, view + Vector2(-215, -330), 82)
+	place(punch_button, view + Vector2(-222, -222), 108)
+	place(jump_button, view + Vector2(-100, -202), 82)
+	place(sit_button, view + Vector2(-100, -106), 82)
+	place(run_button, view + Vector2(-202, -102), 82)
+	place(scope_button, view + Vector2(-100, -298), 82)
+	place(reload_button, view + Vector2(-294, -98), 76)
+	place(car_button, view + Vector2(-330, -202), 82)
+	place(siren_button, view + Vector2(-222, -222), 82)
+	place(med_button, Vector2(174, view.y - 92), 74)
+	place(nade_button, view + Vector2(-202, -298), 74)
 	add_child(preload("res://scripts/tactics.gd").new(self))
 	add_child(preload("res://scripts/royale.gd").new(self))
 	gun_button.modulate.a = 0.0
@@ -59,26 +59,26 @@ func _ready() -> void:
 
 	radar = Radar.new()
 	radar.game = self
-	radar.position = Vector2(18, 16)
-	radar.size = Vector2(150, 150)
+	radar.position = Vector2(14, 12)
+	radar.size = Vector2(138, 138)
 	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(radar)
-	hud.position = Vector2(18, 172)
+	hud.position = Vector2(14, 156)
 	health_bar = ProgressBar.new()
 	health_bar.show_percentage = false
-	health_bar.position = Vector2(view.x / 2 - 150, view.y - 30)
-	health_bar.size = Vector2(300, 14)
+	health_bar.position = Vector2(view.x / 2 - 125, view.y - 24)
+	health_bar.size = Vector2(250, 14)
 	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	health_bar.add_theme_stylebox_override("background", box(Color(0, 0, 0, 0.6), Color(1, 0.8, 0.4), 6))
 	health_bar.add_theme_stylebox_override("fill", box(Color.WHITE, Color.WHITE, 6))
 	layer.add_child(health_bar)
 	for i in GUNS.size():
-		slots.append(weapon_slot(layer, i, Vector2(view.x - 134 - (GUNS.size() - i) * 80, 14)))
-	ammo_label = hud_label(layer, Vector2(view.x - 516, 78), 22)
-	ammo_label.size = Vector2(370, 30)
+		slots.append(weapon_slot(layer, i, Vector2(view.x - 122 - (GUNS.size() - i) * 72, 12)))
+	ammo_label = hud_label(layer, Vector2(view.x - 340, 74), 20)
+	ammo_label.size = Vector2(222, 26)
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	armor_label = hud_label(layer, Vector2(view.x / 2 - 150, view.y - 56), 15)
-	armor_label.size = Vector2(300, 22)
+	armor_label = hud_label(layer, Vector2(view.x / 2 - 125, view.y - 46), 14)
+	armor_label.size = Vector2(250, 20)
 	armor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	armor_label.modulate = Color(0.7, 0.88, 1.0)
 	cross = hud_label(layer, view / 2 - Vector2(20, 26), 40)
@@ -96,27 +96,31 @@ func box(fill: Color, edge: Color, corner: int) -> StyleBoxFlat:
 	return st
 
 # naya glass button: patla chamakta kinara; khaas button rangeen
-const ACCENT := {"PUNCH": [Color("ff8a3d"), Color("e0245e")], "RACE": [Color("2fe0a0"), Color("0b8f6a")], "NITRO": [Color("4fc3ff"), Color("5b4bff")], "BRAKE": [Color("ff6b6b"), Color("b3123a")]}
+const ACCENT := {"PUNCH": [Color("ff6a2b"), Color("c81845")], "FIRE": [Color("ff6a2b"), Color("c81845")], "DEEWAR": [Color("27a8ff"), Color("0c4f8a")], "RACE": [Color("22d394"), Color("0a7d5c")], "NITRO": [Color("45bdff"), Color("4f46e5")], "BRAKE": [Color("ff5c5c"), Color("991b1b")]}
 
 func disc(d: int, name := "") -> ImageTexture:
 	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var half := d / 2.0
 	for y in d:
 		for x in d:
-			var p := Vector2(x + 0.5 - d / 2.0, y + 0.5 - d / 2.0).abs()
-			var edge := d * 0.433 - maxf(p.x, p.x * 0.5 + p.y * 0.866)  # hexagon
+			var p := Vector2(x + 0.5 - half, y + 0.5 - half)
+			var edge := d * 0.47 - p.length()  # Free Fire smooth circular glass button
 			if edge <= 0.0: continue
 			var down := float(y) / d
-			var color := Color(0.14, 0.18, 0.28, 0.62).lerp(Color(0.02, 0.03, 0.07, 0.72), down)
+			var color := Color(0.07, 0.09, 0.14, 0.54).lerp(Color(0.01, 0.02, 0.05, 0.68), down)
 			if ACCENT.has(name):
-				color = (ACCENT[name][0] as Color).lerp(ACCENT[name][1], clampf(down * 1.2 - 0.1 + (float(x) / d - 0.5) * 0.4, 0.0, 1.0))
-				color.a = 0.9
-			var shine := Vector2((x - d * 0.5) / (d * 0.36), (y - d * 0.24) / (d * 0.19)).length()
-			if shine < 1.0: color = color.lerp(Color(1, 1, 1, color.a), (1.0 - shine) * 0.3)
-			var rim := maxf(2.5, d * 0.055)
+				color = (ACCENT[name][0] as Color).lerp(ACCENT[name][1], clampf(down * 1.15, 0.0, 1.0))
+				color.a = 0.86 if name in ["PUNCH", "FIRE"] else 0.72
+			var shine := Vector2((x - d * 0.5) / (d * 0.34), (y - d * 0.22) / (d * 0.18)).length()
+			if shine < 1.0: color = color.lerp(Color(1, 1, 1, color.a), (1.0 - shine) * 0.22)
+			var rim := maxf(1.8, d * 0.03)
 			if edge < rim:
-				color = Color("8a5a08").lerp(Color("fff1b0"), absf(sin((float(x) + y) / d * 3.6)))
-			elif edge < rim + 1.5:
-				color = Color(0.03, 0.02, 0.0, 0.9)
+				if name in ["BAG", "MEDKIT"]: color = Color("ffd45a")
+				elif name == "DEEWAR": color = Color("7ce8ff")
+				elif name in ["PUNCH", "FIRE"]: color = Color("ffe082")
+				else: color = Color(1.0, 1.0, 1.0, 0.78)
+			elif edge < rim + 1.2:
+				color = Color(0.0, 0.0, 0.0, 0.5)
 			color.a *= clampf(edge, 0.0, 1.0)
 			img.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(img)
@@ -172,9 +176,9 @@ func weapon_slot(layer: CanvasLayer, index: int, pos: Vector2) -> Dictionary:
 		var skins: Array = preload("res://scripts/style_screen.gd").SKINS
 		var pick: int = int(call("pref", "skin", "gun", 0)) if has_method("pref") else 0
 		art.add_child(preload("res://scripts/gun_icon.gd").new(GUNS[index][0], Color(skins[pick % skins.size()][1]), Vector2(SLOT.x - 8, 38)))
-	var name_label := hud_label(panel, Vector2(0, 40), 12)
+	var name_label := hud_label(panel, Vector2(0, 36), 10)
 	name_label.text = GUNS[index][0].to_upper()
-	name_label.size = Vector2(SLOT.x, 18)
+	name_label.size = Vector2(SLOT.x, 16)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.pressed.connect(func():
 		if not menu.visible and not driving and dead_time <= 0.0: set_gun(index))
@@ -289,7 +293,7 @@ func _physics_process(delta: float) -> void:
 		slots[i].button.visible = armed
 		if slots[i].get("on") != (i == gun):
 			slots[i].on = i == gun
-			slots[i].panel.add_theme_stylebox_override("panel", box(Color(0.35, 0.25, 0.06, 0.85), Color(1, 0.82, 0.4), 9) if i == gun else box(Color(0.04, 0.07, 0.12, 0.65), Color(0.4, 0.5, 0.65, 0.7), 9))
+			slots[i].panel.add_theme_stylebox_override("panel", box(Color(0.18, 0.14, 0.05, 0.82), Color(1, 0.85, 0.35), 4) if i == gun else box(Color(0.02, 0.04, 0.08, 0.62), Color(1, 1, 1, 0.32), 4))
 	ammo_label.visible = armed and gun > 0
 	if gun > 0:
 		ammo_label.text = "RELOAD..." if reload_time > 0.0 else "%d / %d" % [ammo[gun], reserve[gun]]
@@ -300,7 +304,7 @@ func _physics_process(delta: float) -> void:
 			health = minf(100.0, health + 60.0)
 	med_button.get_child(1).modulate.a = 1.0 if medkits > 0 else 0.3
 	health_bar.value = health
-	health_bar.modulate = Color(0.45, 1, 0.55) if health > 35.0 else Color(1, 0.35, 0.3)
+	health_bar.modulate = Color(0.96, 0.98, 1.0) if health > 35.0 else Color(1.0, 0.28, 0.26)
 	var info := "MEDKIT %d%s\nGRENADE %d" % [medkits, "  lag raha hai..." if healing > 0.0 else "", grenades]
 	if not offline(): info = ""
 	if wanted > 0: info += "\nWANTED " + "★".repeat(wanted)

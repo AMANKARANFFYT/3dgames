@@ -12,7 +12,7 @@ func _ready() -> void:
 	label.position.y = 2.25
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.font_size = 44
+	label.font_size = 26
 	label.pixel_size = 0.005
 	add_child(label)
 	arm()

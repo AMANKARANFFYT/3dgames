@@ -189,7 +189,7 @@ func shoot() -> void:
 				var skull: Vector3 = t.position + Vector3(0, 1.65, 0)
 				var head: bool = (skull - origin).cross(ray).length() < 0.3  # nishana sach mein sir par
 				if head: power *= 2
-				get("extras").number(t.position, int(power), head)
+				if is_instance_valid(get("extras")): get("extras").number(t.position, int(power), head)
 				if head: call("keep", "stats", "heads", int(call("pref", "stats", "heads", 0)) + 1)
 			t.damage(power)
 			hit_mark(t.get("dead") == true)
@@ -235,7 +235,8 @@ func tracer(a: Vector3, b: Vector3, color: Color) -> void:
 	line.material_override = m
 	add_child(line)
 	line.look_at_from_position((a + b) / 2.0 + (b - a).normalized() * 0.4, b)
-	get_tree().create_timer(0.06).timeout.connect(line.queue_free)
+	get_tree().create_timer(0.06).timeout.connect(func():
+		if is_instance_valid(line): line.queue_free())
 
 func bot_shoot(bot: Node3D, dist: float) -> void:
 	if menu.visible or not offline(): return

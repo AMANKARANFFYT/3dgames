@@ -71,19 +71,32 @@ func build_person() -> void:
 		for i in mi.mesh.get_surface_count():
 			var label: String = mi.mesh.surface_get_material(i).resource_name.to_lower()
 			var m := StandardMaterial3D.new()
-			m.roughness = 0.75
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			if "opacity" in label:
 				m.albedo_texture = load(PEOPLE+key+"_opacity.png")
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				m.alpha_scissor_threshold = 0.4
+				m.alpha_scissor_threshold = 0.35
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m.roughness = 0.45
+				m.metallic_specular = 0.55
+				if detail:
+					m.rim_enabled = true
+					m.rim = 0.30
+					m.rim_tint = 0.40
 			else:
-				var piece := "_head" if "head" in label else "_body"
+				var is_head := "head" in label
+				var piece := "_head" if is_head else "_body"
 				m.albedo_texture = load(PEOPLE+key+piece+".jpg")
+				m.roughness = 0.56 if is_head else 0.82
+				m.metallic_specular = 0.42 if is_head else 0.28
 				m.normal_enabled = detail
+				m.normal_scale = 1.2 if is_head else 1.35
 				if not detail: m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 				m.normal_texture = load(PEOPLE+key+piece+"_n.jpg")
+				if detail:
+					m.rim_enabled = true
+					m.rim = 0.24 if is_head else 0.16
+					m.rim_tint = 0.65 if is_head else 0.35
 			if mine and Bundles.LIST.has(bundle) and not "opacity" in label and not "head" in label:
 				var b: Array = Bundles.LIST[bundle]
 				m.albedo_color = Color(b[1])
@@ -270,7 +283,8 @@ func kick() -> void:
 	light.light_energy = 2.5
 	light.omni_range = 4.0
 	flash.add_child(light)
-	get_tree().create_timer(0.05).timeout.connect(flash.queue_free)
+	get_tree().create_timer(0.05).timeout.connect(func():
+		if is_instance_valid(flash): flash.queue_free())
 
 func play(name: String) -> void:
 	if name != current:

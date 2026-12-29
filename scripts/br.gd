@@ -58,7 +58,7 @@ func _ready() -> void:
 	super._ready()
 	var view := get_viewport().get_visible_rect().size
 	var layer: CanvasLayer = punch_button.get_parent()
-	br_label = hud_label(layer, Vector2(182, 16), 18)
+	br_label = hud_label(layer, Vector2(160, 12), 14)
 	br_label.hide()
 	match_hud = preload("res://scripts/match_hud.gd").new()
 	match_hud.game = self
@@ -256,11 +256,12 @@ func drop_mates() -> void:
 
 # zameen par utarte hi do saathi saath aa jaate hain
 func call_mates() -> void:
-	if not mates.is_empty() or not (cs or pref("br", "squad", true)): return
+	var count := 3 if cs else team_size()
+	if not mates.is_empty() or count <= 0: return
 	var team: Array = Array(pref("br", "team", ["Sheru", "Rocky"])).duplicate()
 	for spare in ["Sheru", "Rocky", "Vicky"]:
 		if team.size() < 3 and not spare in team: team.append(spare)
-	for i in (3 if cs else 2):
+	for i in count:
 		var mate := BrMate.new()
 		mate.game = self
 		mate.slot = i
@@ -329,12 +330,18 @@ func end_br() -> void:
 	player.velocity = Vector3.ZERO
 	br_label.hide()
 	jump_out.hide()
+	radar.hide()
+	health_bar.hide()
+	ammo_label.hide()
+	armor_label.hide()
+	cross.hide()
+	if emote_button: emote_button.hide()
 	camera_ready = false
 
 # BR mein gehre rang aur door tak halki dhund
 func grade(on: bool) -> void:
 	var env: Environment = get_meta("world_environment").environment
-	env.tonemap_exposure = 0.82 if on else 1.0
+	env.tonemap_exposure = 1.0
 	env.adjustment_saturation = 1.16 if on else 1.08
 	env.fog_aerial_perspective = 0.35 if on else 0.0
 	camera.far = 2400.0 if on else 4000.0
@@ -698,7 +705,9 @@ var cs_id := 0  # match chhodne par purana timer bekaar
 var arena := Vector3.ZERO
 
 func start_cs() -> void:
-	extras.queue_free()
+	if is_instance_valid(extras):
+		extras.queue_free()
+		extras = null
 	if is_instance_valid(plane): plane.queue_free()
 	if is_instance_valid(chute): chute.visible = false
 	wins = 0
@@ -829,7 +838,18 @@ func update_camera(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if br and phase == "over":
-		for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button, nade_button]: b.visible = false
+		for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button, nade_button, door_button, lift_button]: b.visible = false
+		for s in slots: s.button.visible = false
+		health_bar.visible = false
+		armor_label.visible = false
+		ammo_label.visible = false
+		cross.visible = false
+		radar.visible = false
+		br_label.visible = false
+		jump_out.visible = false
+		if pad: pad.visible = false
+		joystick_knob.visible = false
+		if emote_button: emote_button.visible = false
 		return
 	super._physics_process(delta)
 	for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button, nade_button]: b.modulate.a = hud_alpha
@@ -858,6 +878,10 @@ func _physics_process(delta: float) -> void:
 			for b in [punch_button, jump_button, run_button, sit_button, scope_button, reload_button, med_button, car_button, door_button, lift_button, nade_button]: b.visible = false
 			for s in slots: s.button.visible = false
 			health_bar.visible = false
+			if emote_button: emote_button.visible = false
+			if phase == "plane":
+				if pad: pad.visible = false
+				joystick_knob.visible = false
 	elif not driving:
 		player.visible = true
 	if is_instance_valid(plane):
@@ -880,4 +904,5 @@ func _physics_process(delta: float) -> void:
 	message.visible = flash > 0.0
 	br_label.visible = true
 	var clock_text := "%d:%02d" % [int(maxf(0.0, zone_time)) / 60, int(maxf(0.0, zone_time)) % 60]
-	br_label.text = "CLASH SQUAD\nAAP %d  -  %d DUSHMAN\nBache dushman: %d" % [wins, losses, alive - 1] if cs else "BR RANKED %s\nZINDA %d/%d    KILLS %d\n%s %s" % [Rank.tier(int(pref("stats", "points", 0)))[1], alive, ENEMIES + 1, my_kills, "Zone chhota ho raha" if zone_shrinking else "Zone", clock_text if zone_step < ZONES.size() else ""]
+	var alt_m := maxi(0, roundi(air.y - Island.height(air.x, air.z))) if flying else 0
+	br_label.text = "CLASH SQUAD\nAAP %d  -  %d DUSHMAN\nBache dushman: %d" % [wins, losses, alive - 1] if cs else ("BR RANKED %s\nZINDA %d/%d    ALT %dm\n%s" % [Rank.tier(int(pref("stats", "points", 0)))[1], alive, ENEMIES + 1, alt_m, "PARACHUTE KHULA" if alt_m < 30 and phase == "fall" else ("DIVING" if phase == "fall" else "PLANE MEIN")] if flying else "BR RANKED %s\nZINDA %d/%d    KILLS %d\n%s %s" % [Rank.tier(int(pref("stats", "points", 0)))[1], alive, ENEMIES + 1, my_kills, "Zone chhota ho raha" if zone_shrinking else "Zone", clock_text if zone_step < ZONES.size() else ""])

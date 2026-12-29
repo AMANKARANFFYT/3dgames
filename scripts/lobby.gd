@@ -13,7 +13,7 @@ const BigMap = preload("res://scripts/bigmap.gd")
 const Voice = preload("res://scripts/voice.gd")
 const Login = preload("res://scripts/login.gd")
 const GOLD := Color(1.0, 0.8, 0.35)
-const NAVY := Color(0.04, 0.07, 0.13, 0.9)
+const NAVY := Color(0.03, 0.05, 0.10, 0.82)
 const BLUE := Color(0.06, 0.3, 0.55, 0.96)
 const STAGE := Vector3(0, 300, 0)
 const RIDES := ["bike", "scooter", "sports", "car", "jeep", "auto", "police", "police_bike", "ambulance", "bus", "truck"]
@@ -107,7 +107,7 @@ func _ready() -> void:
 	leave_button.add_theme_constant_override("icon_max_width", 20)
 	get_tree().set_quit_on_go_back(false)
 	if str(pref("account", "mode", "")) == "": show_login()  # back button se game achanak band na ho
-	fps_label = hud_label(punch_button.get_parent(), Vector2(get_viewport().get_visible_rect().size.x / 2 - 40, 2), 14)
+	fps_label = hud_label(punch_button.get_parent(), Vector2(290, 4), 12)
 	fps_label.hide()
 
 # ---------- account ----------
@@ -328,8 +328,9 @@ func pedals_tick() -> void:
 		joystick_knob.position = joystick_base - Vector2(22, 22)
 	if on:
 		for b in [jump_button, run_button, med_button]: b.visible = false
-	joystick_knob.visible = not menu.visible and not on
-	if pad: pad.visible = not menu.visible and not on
+	var in_plane_or_over: bool = get("br") == true and (get("phase") == "plane" or get("phase") == "over")
+	joystick_knob.visible = not menu.visible and not on and not in_plane_or_over
+	if pad: pad.visible = not menu.visible and not on and not in_plane_or_over
 
 # ---------- lobby ka screen ----------
 func premium_menu(layer: CanvasLayer, view: Vector2) -> void:
@@ -431,6 +432,12 @@ func shade(view: Vector2) -> void:
 		lobby_ui.add_child(r)
 
 func top_bar(view: Vector2) -> void:
+	var strip := ColorRect.new()
+	strip.color = Color(0.02, 0.04, 0.09, 0.62)
+	strip.position = Vector2.ZERO
+	strip.size = Vector2(view.x, 82)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lobby_ui.add_child(strip)
 	var profile := plate(lobby_ui, Vector2(18, 14), Vector2(266, 66), NAVY)
 	var badge := plate(profile, Vector2(8, 8), Vector2(50, 50), Color("c8901a"))
 	var logo := text_at(badge, "IG", Vector2(0, 9), 22, Color.WHITE)
@@ -499,6 +506,12 @@ func left_menu(view: Vector2) -> void:
 	list.position = Vector2(18, 96)
 	list.add_theme_constant_override("separation", 6)
 	lobby_ui.add_child(list)
+	var dock := ColorRect.new()
+	dock.color = Color(0.02, 0.04, 0.09, 0.68)
+	dock.position = Vector2(0, view.y - 66)
+	dock.size = Vector2(view.x, 66)
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lobby_ui.add_child(dock)
 	var bar := HBoxContainer.new()
 	bar.position = Vector2(18, view.y - 62)
 	bar.add_theme_constant_override("separation", 4)
@@ -509,16 +522,16 @@ func left_menu(view: Vector2) -> void:
 	for item in [["VAULT", "vault", "e8a012"], ["HERO", "character", "ff4d8d"], ["GARAGE", "garage", "ff7a2e"], ["MAPS", "maps", "1fc47a"], ["ROOM", "room", "3f8bff"], ["GUIDE", "guide", "20b8c8"]]:
 		var key: String = item[1]
 		if key == "vault" and not has_method("open_vault"): continue
-		var b := side_button(bar, item[0], key, Color(item[2]), Vector2(86, 48), 28)
-		b.add_theme_font_size_override("font_size", 13)
+		var b := side_button(bar, item[0], key, Color(item[2]), Vector2(73, 48), 22)
+		b.add_theme_font_size_override("font_size", 11)
 		if key == "vault": b.pressed.connect(Callable(self, "open_vault"))
 		else: b.pressed.connect(func(): show_panel("" if open_panel == key else key))
 
-	var extra := side_button(bar, "STYLE", "heart", Color("e0457b"), Vector2(86, 48), 28)
-	extra.add_theme_font_size_override("font_size", 13)
+	var extra := side_button(bar, "STYLE", "heart", Color("e0457b"), Vector2(73, 48), 22)
+	extra.add_theme_font_size_override("font_size", 11)
 	extra.pressed.connect(func(): add_child(preload("res://scripts/style_screen.gd").new(self)))
-	var locker := side_button(bar, "LOCKER", "vault", Color("4a6fd0"), Vector2(96, 48), 28)
-	locker.add_theme_font_size_override("font_size", 13)
+	var locker := side_button(bar, "LOCKER", "vault", Color("4a6fd0"), Vector2(73, 48), 22)
+	locker.add_theme_font_size_override("font_size", 11)
 	locker.pressed.connect(func(): add_child(preload("res://scripts/locker.gd").new(self)))
 	var spot := 0
 	for item in [["mail", "3f8bff", "mail"], ["guild", "9a4dff", "guild"], ["news", "ff7a2e", "news"], ["emote", "ff4d8d", "character"], ["hud", "20b8c8", "scope"], ["dost", "22b573", "guild"]]:
@@ -528,10 +541,10 @@ func left_menu(view: Vector2) -> void:
 		social.icon = Icon.badge(item[2], Color(item[1]), 96)
 		social.expand_icon = true
 		social.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		social.position = Vector2(178, 96 + spot * 66)
-		social.size = Vector2(58, 58)
-		var tag := text_at(social, key.to_upper(), Vector2(0, 52), 11, Color.WHITE)
-		tag.size = Vector2(58, 14)
+		social.position = Vector2(180, 94 + spot * 59)
+		social.size = Vector2(52, 52)
+		var tag := text_at(social, key.to_upper(), Vector2(0, 46), 10, Color.WHITE)
+		tag.size = Vector2(52, 13)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		social.pressed.connect(func():
 			if key == "emote": preload("res://scripts/emote.gd").menu(self)
@@ -548,15 +561,13 @@ func left_menu(view: Vector2) -> void:
 
 func side_button(parent: Node, text: String, key: String, tone: Color, size: Vector2, art: int) -> Button:
 	var b := card(parent, text, size, NAVY, 14)
-	for state in [["normal", 0.55], ["hover", 0.75], ["pressed", 0.95]]:
+	for state in [["normal", 0.68], ["hover", 0.85], ["pressed", 0.98]]:
 		var strip := StyleBoxFlat.new()
-		strip.bg_color = Color(0.02, 0.07, 0.18, state[1])
-		strip.border_color = Color("ffd45a")
-		strip.border_width_bottom = 2
-		strip.corner_radius_top_right = 14
-		strip.corner_radius_bottom_left = 14
-		strip.shadow_color = Color(tone, 0.3)
-		strip.shadow_size = 4
+		strip.bg_color = Color(0.04, 0.07, 0.13, state[1])
+		strip.border_color = Color(tone, 0.85)
+		strip.border_width_left = 3
+		strip.border_width_bottom = 1
+		strip.set_corner_radius_all(3)
 		strip.content_margin_left = 4
 		b.add_theme_stylebox_override(state[0], strip)
 	b.icon = Icon.badge(key, tone, 96)
@@ -594,43 +605,58 @@ func squad_panel(view: Vector2) -> void:
 	fill_squad()
 
 var stage_mates: Array = []
-var squad_on := true
+var squad_count := 3
 
-# squad on ho to Sheru aur Rocky hero ke saath khade dikhein
+# saathi kitne: SOLO 0, DUO 1, SQUAD 3
+func team_size() -> int:
+	return int(pref("br", "mates", 3 if pref("br", "squad", true) else 0))
+
+func set_team(count: int) -> void:
+	keep("br", "mates", count)
+	keep("br", "squad", count > 0)
+
+# chune hue saathi hero ke saath khade dikhein
 func show_mates() -> void:
 	if not stage_fx: return
 	if stage_mates.is_empty():
-		for i in 2:
+		var spots := [Vector3(1.25, 0.0, 0.8), Vector3(-1.25, 0.0, 0.8), Vector3(2.3, 0.0, 1.5)]
+		for i in 3:
 			var mate := Avatar.new()
 			mate.look = i + 1
 			stage_fx.add_child(mate)
-			mate.position = Vector3(1.25 if i == 0 else -1.25, 0.0, 0.8)
-			mate.rotation.y = -0.25 if i == 0 else 0.25
+			mate.position = spots[i]
+			mate.rotation.y = -0.25 if spots[i].x > 0.0 else 0.25
 			stage_mates.append(mate)
-	squad_on = pref("br", "squad", true)
+	squad_count = team_size()
 
 func fill_squad() -> void:
 	show_mates()
 	for c in squad_box.get_children(): c.free()
-	var on: bool = pref("br", "squad", true)
-	var team: Array = pref("br", "team", ["Sheru", "Rocky"])
-	plate(squad_box, Vector2.ZERO, Vector2(178, 214), Color(0.02, 0.07, 0.18, 0.8))
-	text_at(squad_box, "SQUAD", Vector2(14, 8), 15, GOLD)
-	for i in 2:
+	var count := team_size()
+	var team: Array = Array(pref("br", "team", ["Sheru", "Rocky"])).duplicate()
+	for spare in ["Sheru", "Rocky", "Vicky"]:
+		if team.size() < 3 and not spare in team: team.append(spare)
+	plate(squad_box, Vector2.ZERO, Vector2(178, 258), Color(0.02, 0.07, 0.18, 0.8))
+	text_at(squad_box, "TEAM", Vector2(14, 8), 15, GOLD)
+	for i in 3:
+		var on := i < count
 		var row := plate(squad_box, Vector2(10, 34 + i * 44), Vector2(158, 38), Color(0.07, 0.16, 0.34, 0.9) if on else Color(0.1, 0.1, 0.12, 0.8))
-		text_at(row, str(team[i]) if on and i < team.size() else "khaali", Vector2(12, 8), 15, Color.WHITE)
+		text_at(row, str(team[i]) if on else "khaali", Vector2(12, 8), 15, Color.WHITE)
 		if on: text_at(row, "●", Vector2(132, 8), 15, Color("5dff8a"))
-	var b := card(squad_box, "SOLO KHELO" if on else "+ SAATHI BULAO", Vector2(158, 36), BLUE, 13)
-	b.position = Vector2(10, 126)
+	var choices := [["SOLO", 0], ["DUO", 1], ["SQUAD", 3]]
+	for i in choices.size():
+		var value: int = choices[i][1]
+		var b := card(squad_box, choices[i][0], Vector2(50, 36), BLUE if value == count else NAVY, 11)
+		b.position = Vector2(10 + i * 54, 170)
+		b.pressed.connect(func():
+			set_team(value)
+			fill_squad.call_deferred())
 	var hire := card(squad_box, "RECRUIT", Vector2(158, 36), NAVY, 13)
-	hire.position = Vector2(10, 170)
+	hire.position = Vector2(10, 212)
 	hire.pressed.connect(func():
 		var screen = load("res://scripts/recruit.gd").new()
 		screen.game = self
 		lobby_ui.add_child(screen))
-	b.pressed.connect(func():
-		keep("br", "squad", not on)
-		fill_squad.call_deferred())
 
 func thumb(index: int, size: Vector2, pos: Vector2) -> TextureRect:
 	var t := TextureRect.new()
@@ -652,7 +678,7 @@ func start_corner(view: Vector2) -> void:
 	mode_card.pressed.connect(open_modes)
 	start_button = card(start_area, "START", Vector2(296, 94), Color("ffb800"), 44)
 	start_button.position = Vector2(view.x - 314, view.y - 110)
-	style_button(start_button, Color("ffc400"), Color("fff3b0"), 10)
+	style_button(start_button, Color("ffc800"), Color("fff6c2"), 4)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: start_button.add_theme_color_override(c, Color("2a1800"))
 	var pulse := start_button.create_tween().set_loops()
 	pulse.tween_property(start_button, "self_modulate", Color(1.2, 1.15, 0.9), 0.6)
@@ -880,7 +906,7 @@ func settings_panel() -> void:
 	toggle(v, "POLICE SIREN AUR AWAAZ", police_voice, func(on):
 		police_voice = on
 		keep("talk", "police", on))
-	toggle(v, "BR SQUAD (2 saathi)", pref("br", "squad", true), func(on): keep("br", "squad", on))
+	toggle(v, "BR SQUAD (3 saathi)", team_size() > 0, func(on): set_team(3 if on else 0))
 	para(v, "▍CONTROLS", 18, GOLD)
 	var dim := card(v, "BUTTON OPACITY %d%%" % roundi(hud_alpha * 100), Vector2(326, 46), NAVY, 16)
 	dim.pressed.connect(func():
@@ -930,7 +956,7 @@ func build_stage() -> void:
 	stage_fx = LobbyFx.new()
 	stage_fx.position = STAGE
 	add_child(stage_fx)
-	for l in [[Vector3(2.5, 3.5, -2.5), Color(1.0, 0.86, 0.65), 1.7], [Vector3(-4.0, 3.0, -0.5), Color(0.45, 0.65, 1.0), 1.5], [Vector3(0.5, 3.0, 2.5), Color(0.6, 0.85, 1.0), 1.5]]:
+	for l in [[Vector3(2.2, 3.6, -2.8), Color(1.0, 0.90, 0.76), 2.4], [Vector3(-3.8, 2.2, -1.2), Color(0.52, 0.72, 1.0), 1.35], [Vector3(-1.4, 2.8, 3.2), Color(0.55, 0.85, 1.0), 2.6]]:
 		var light := OmniLight3D.new()
 		light.position = STAGE + l[0]
 		light.light_color = l[1]
@@ -1068,8 +1094,8 @@ func build_game_buttons(layer: CanvasLayer, view: Vector2) -> void:
 	call_button.pressed.connect(call_ride)
 	place(call_button, Vector2(18, 232), 78)
 	map_tap = TouchScreenButton.new()
-	map_tap.texture_normal = blank(Vector2i(150, 150))
-	map_tap.position = Vector2(18, 16)
+	map_tap.texture_normal = blank(Vector2i(138, 138))
+	map_tap.position = Vector2(14, 12)
 	layer.add_child(map_tap)
 	map_tap.pressed.connect(func(): open_map(true))
 	big_map = BigMap.new()
@@ -1094,9 +1120,20 @@ func lobby_changed() -> void:
 	var lobby := menu.visible
 	if pad: pad.visible = not lobby
 	joystick_knob.visible = not lobby
+	if lobby:
+		if leave_button: leave_button.hide()
+		if emote_button: emote_button.hide()
+		if call_button: call_button.hide()
+		if map_tap: map_tap.hide()
+		if radar: radar.hide()
+		if health_bar: health_bar.hide()
+		if ammo_label: ammo_label.hide()
+		if armor_label: armor_label.hide()
+		if cross: cross.hide()
 	camera_ready = false
 	cam_set = false
-	stage_avatar.visible = lobby
+	if stage_fx: stage_fx.visible = lobby
+	stage_avatar.visible = lobby and open_panel != "garage"
 	stage_avatar.process_mode = Node.PROCESS_MODE_INHERIT if lobby else Node.PROCESS_MODE_DISABLED
 	if stage_ride: stage_ride.visible = lobby and open_panel == "garage"
 	if has_meta("snowfall"): get_meta("snowfall").visible = not lobby
@@ -1145,17 +1182,18 @@ var emote_button: TouchScreenButton
 # match mein: dabao to hero apna action kare
 func update_emote_button() -> void:
 	if not emote_button:
-		var view := get_viewport().get_visible_rect().size
-		emote_button = touch_button(punch_button.get_parent(), "EMOTE", Vector2(130, view.y * 0.44), Color(0.45, 0.2, 0.6, 0.8))
+		emote_button = touch_button(punch_button.get_parent(), "EMOTE", Vector2.ZERO, Color(0.45, 0.2, 0.6, 0.85))
+		place(emote_button, Vector2(14, 304), 66)
 		emote_button.pressed.connect(func():
 			if dead_time <= 0.0 and not driving:
 				preload("res://scripts/emote.gd").play(avatar, HeroStyle.STYLE[Avatar.LOOKS[look_index][1]][0]))
-	emote_button.visible = not menu.visible and not driving and not big_map.visible
+	var in_br_air_or_end: bool = get("br") == true and get("phase") != "ground"
+	emote_button.visible = not menu.visible and not driving and not big_map.visible and not in_br_air_or_end
 
 # lobby mein camera stage ko dekhta hai
 func update_camera(delta: float) -> void:
 	update_emote_button()
-	for mate in stage_mates: mate.visible = squad_on and open_panel == ""
+	for i in stage_mates.size(): stage_mates[i].visible = i < squad_count and open_panel == ""
 	stage_fx.visible = menu.visible
 	if not menu.visible:
 		if driving and car_view == 2:  # bonnet view
@@ -1328,4 +1366,4 @@ func load_br() -> void:
 	# screen dikh jaye, phir bhaari map banao
 	for i in 3: await get_tree().process_frame
 	start_br()
-	loading.queue_free()
+	if is_instance_valid(loading): loading.queue_free()

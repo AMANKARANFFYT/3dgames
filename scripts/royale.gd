@@ -112,7 +112,7 @@ func drop(at: Vector3) -> void:
 	banner("AIRDROP AA RAHA HAI", 28)
 
 func clear() -> void:
-	crate.queue_free()
+	if is_instance_valid(crate): crate.queue_free()
 	crate = null
 
 func collect() -> void:

@@ -1,6 +1,6 @@
 # har hero ka apna action aur awaaz: [emote, pitch, line]
 const STYLE := {
-	"aman": ["jeet", 1.0, "Aman aa gaya. Aaj jeet apni pakki hai!"],
+	"aman": ["hero", 1.0, "Aman aa gaya. Aaj jeet apni pakki hai!"],
 	"sheru": ["flex", 0.75, "Sheru naam hai. Shikaar karne aaya hoon."],
 	"rocky": ["boxing", 0.65, "Rocky ready hai. Saamne aao!"],
 	"vicky": ["ishara", 0.95, "Ae! Tu hi hai na mera agla nishana?"],

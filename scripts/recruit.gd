@@ -39,7 +39,7 @@ func draw_page() -> void:
 	game.text_at(body, "Chune hue %d/3 (computer saathi)" % team.size(), Vector2(0, 342), 15, Color.WHITE)
 	button("TEAM PAKKI ✓", Vector2(240, 376), Vector2(220, 52), true, func():
 		game.keep("br", "team", team)
-		game.keep("br", "squad", not team.is_empty())
+		game.set_team(mini(team.size(), 1) if team.size() < 2 else 3)
 		game.fill_squad.call_deferred()
 		queue_free())
 

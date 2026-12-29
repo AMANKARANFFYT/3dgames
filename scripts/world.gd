@@ -154,6 +154,7 @@ func daylight(delta: float) -> void:
 	var angle := clock / DAY_LENGTH * TAU
 	# 0 = din, 1 = raat
 	var next := smoothstep(-0.25, 0.35, -sin(angle))
+	if get("br") == true: next = 0.0  # match mein andhera nahi
 	if absf(next - night) < 0.01: return
 	night = next
 	var dusk := clampf(1.0 - absf(night - 0.45) * 2.4, 0.0, 1.0)
