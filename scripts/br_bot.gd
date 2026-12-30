@@ -17,6 +17,7 @@ var strafe_dir := 1.0
 var tag: String = preload("res://scripts/feed.gd").random_name()
 var last_hit_by := ""
 var walls := 1
+var energy := MAX_EP
 var walk_pace := 2.6
 
 func _ready() -> void:
@@ -31,7 +32,7 @@ func hit(amount: float, by_player: bool) -> void:
 	health -= amount
 	if by_player: last_hit_by = "AAP"
 	if health > 0.0:
-		if walls > 0 and armed and health < 70.0:  # cover ke liye barf ki deewar
+		if walls > 0 and armed and health < 140.0:  # cover ke liye barf ki deewar
 			walls -= 1
 			shield(game.player.position if by_player or not target else target.position)
 		# goli lagte hi mud kar jawab do
@@ -102,7 +103,7 @@ func look_for_enemy() -> void:
 	if not armed or game.grace > 0.0: return
 	var best := 40.0 if game.cs else 22.0
 	var d: float = position.distance_to(game.player.position)
-	if d < best and game.clear_line(position, game.player.position):
+	if not game.knocked and d < best and game.clear_line(position, game.player.position):
 		best = d
 		target = game.player
 	for other in (game.mates if game.cs else game.bots + game.mates):
@@ -125,7 +126,10 @@ func _physics_process(delta: float) -> void:
 	if outside:
 		hit(game.zone_damage() * delta * 0.7, false)
 		if dead: return
-	if not target: health = minf(100.0, health + 4.0 * delta)  # chhup kar ilaaj
+	if not target and health < MAX_HP and energy > 0.0:  # chhup kar EP se ilaaj
+		var gain := minf(8.0 * delta, minf(energy, MAX_HP - health))
+		health += gain
+		energy -= gain
 	scan -= delta
 	if scan <= 0.0:
 		scan = randf_range(0.6, 0.9)
@@ -139,6 +143,7 @@ func _physics_process(delta: float) -> void:
 	var move := Vector3.ZERO
 	var pace := walk_pace
 	var face := Vector3.ZERO
+	if target == game.player and game.knocked: target = null
 	if target and (target == game.player or not target.dead):
 		face = target.position - position
 		face.y = 0
@@ -148,7 +153,7 @@ func _physics_process(delta: float) -> void:
 			strafe = randf_range(0.5, 1.3)
 			strafe_dir = [-1.0, 0.0, 1.0].pick_random()
 		move = face.normalized().rotated(Vector3.UP, PI / 2) * strafe_dir
-		if health < 35.0: move = (move - face.normalized()).normalized()  # kam health: peeche hato
+		if health < 70.0: move = (move - face.normalized()).normalized()  # kam health: peeche hato
 		elif dist > 12.0: move = (move + face.normalized()).normalized()
 		cooldown -= delta
 		if cooldown <= 0.0:

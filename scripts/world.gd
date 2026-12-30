@@ -125,7 +125,7 @@ func reward(amount: int) -> void:
 	saved.load("user://settings.cfg")
 	saved.set_value("game", "cash", cash)
 	saved.save("user://settings.cfg")
-	message.text = "MISSION PURA!  + ₹%d" % amount
+	message.text = "MISSION PURA!  + %d Coins" % amount
 	flash = 3.0
 	next_mission(mission + 1)
 
@@ -136,17 +136,17 @@ func update_mission() -> void:
 	var away := int(player.position.distance_to(goal))
 	match mission:
 		0:
-			mission_label.text = "PARCEL: %s pahuncho (%d m)  ₹500" % [place_name(), away]
+			mission_label.text = "PARCEL: %s pahuncho (%d m)  500 Coins" % [place_name(), away]
 			if near: reward(500)
 		1:
-			mission_label.text = "DRIVER: koi gaadi %s le jao (%d m)  ₹900" % [place_name(), away]
+			mission_label.text = "DRIVER: koi gaadi %s le jao (%d m)  900 Coins" % [place_name(), away]
 			if near and driving: reward(900)
 		2:
 			for i in bots.size():
 				var down: bool = bots[i].down()
 				if not bots[i].police and down and not downed.get(i, false): kills += 1
 				downed[i] = down
-			mission_label.text = "GANG: 2 gunde girao (%d/2)  ₹1500" % kills
+			mission_label.text = "GANG: 2 gunde girao (%d/2)  1500 Coins" % kills
 			if kills >= 2: reward(1500)
 
 func daylight(delta: float) -> void:
@@ -159,13 +159,13 @@ func daylight(delta: float) -> void:
 	night = next
 	var dusk := clampf(1.0 - absf(night - 0.45) * 2.4, 0.0, 1.0)
 	var sun: DirectionalLight3D = get_meta("sun")
-	sun.light_color = Color("fff1d8").lerp(Color("ff9350"), dusk).lerp(Color("7f9ee0"), maxf(0.0, night - 0.6) * 2.5)
-	sun.light_energy = lerpf(1.35, 0.22, night)
-	sun.rotation_degrees.x = lerpf(-40.0, -18.0, dusk) if night < 0.8 else -55.0
+	sun.light_color = Color("ffe8c4").lerp(Color("ff9350"), dusk).lerp(Color("7f9ee0"), maxf(0.0, night - 0.6) * 2.5)
+	sun.light_energy = lerpf(1.6, 0.22, night)
+	sun.rotation_degrees.x = lerpf(-34.0, -18.0, dusk) if night < 0.8 else -55.0
 	var env: Environment = get_meta("world_environment").environment
-	env.ambient_light_color = Color(0.46, 0.52, 0.68)
-	env.ambient_light_sky_contribution = 1.0 - night * 0.85
-	env.ambient_light_energy = lerpf(0.7, 0.9, night)
+	env.ambient_light_color = Color(0.72, 0.70, 0.68).lerp(Color(0.46, 0.52, 0.68), night)
+	env.ambient_light_sky_contribution = 0.55 - night * 0.4
+	env.ambient_light_energy = lerpf(1.0, 0.9, night)
 	env.fog_light_color = Color(get_meta("day_fog", Color("a9c5e5"))).lerp(Color("e89a70"), dusk).lerp(Color("141c33"), night)
 	get_meta("sky").set_shader_parameter("night", night)
 	get_meta("sky").set_shader_parameter("dusk", dusk)
@@ -198,7 +198,7 @@ func _physics_process(delta: float) -> void:
 		var forward: Vector3 = -driving.global_transform.basis.z
 		headlight.position = driving.position + Vector3(0, 1.0, 0) + forward * 2.4
 		headlight.look_at(headlight.position + forward * 10.0 - Vector3(0, 1.6, 0))
-	cash_label.text = "₹ %d" % cash
+	cash_label.text = "%d Coins" % cash
 	if flash > 0.0:
 		flash -= delta
 		message.visible = playing

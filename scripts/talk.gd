@@ -214,7 +214,7 @@ func show_choices() -> void:
 		c.queue_free()
 	var list := [["Tum kaun ho?", "naam"], ["Kya karte ho?", "kaam"], ["Sheher kaisa hai?", "sheher"]]
 	if partner == "Priya":
-		list = [["Kaisi ho?", "haal"], ["Apne baare mein batao", "kaam"], ["Tum achhi lagti ho", "tareef"], ["Phool do (₹%d)" % GIFT_PRICE, "gift"]]
+		list = [["Kaisi ho?", "haal"], ["Apne baare mein batao", "kaam"], ["Tum achhi lagti ho", "tareef"], ["Phool do (%d Coins)" % GIFT_PRICE, "gift"]]
 		if love >= 40 and not on_date: list.append(["Ghoomne chalein?", "date"])
 		if not girlfriend: list.append(["Meri girlfriend banogi?", "propose"])
 		else: list += [["Yahin ruko" if following else "Saath chalo", "saath"], ["I love you ♥", "love"], ["Gale lagao ♥", "hug"], ["Kiss ♥", "kiss"]]

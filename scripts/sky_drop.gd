@@ -33,22 +33,48 @@ static func tube(top: float, bottom: float, long: float) -> CylinderMesh:
 # naak +x taraf
 static func plane() -> Node3D:
 	var root := Node3D.new()
-	var body := Color("5b6b55")
-	var dark := Color("2b3230")
+	var body := Color("66756a")
+	var dark := Color("252b2c")
 	var lie := Vector3(0, 0, -PI / 2)
-	part(root, tube(1.35, 1.35, 9.0), Vector3.ZERO, body, lie)
-	part(root, tube(0.25, 1.35, 2.2), Vector3(5.6, 0, 0), body, lie)
-	part(root, tube(1.35, 0.4, 4.0), Vector3(-6.5, 0.3, 0), body, lie)
-	part(root, block(Vector3(1.0, 0.55, 1.9)), Vector3(4.9, 0.65, 0), Color("183247"))
-	part(root, block(Vector3(2.6, 0.22, 17.0)), Vector3(0.4, 1.35, 0), body)
-	part(root, block(Vector3(1.4, 0.18, 6.4)), Vector3(-7.4, 0.8, 0), body)
-	part(root, block(Vector3(1.7, 2.8, 0.22)), Vector3(-7.6, 2.2, 0), body)
-	part(root, block(Vector3(0.5, 0.5, 2.8)), Vector3(-7.9, 3.2, 0), Color("e0ac2c")).scale.z = 0.12
-	for z in [-5.6, -2.9, 2.9, 5.6]:
-		part(root, tube(0.45, 0.55, 1.9), Vector3(1.4, 0.95, z), dark, lie)
-		var prop := part(root, block(Vector3(0.1, 2.3, 0.2)), Vector3(2.45, 0.95, z), Color("c9ced4"))
+	var hull := CapsuleMesh.new()
+	hull.radius = 1.5
+	hull.height = 13.0
+	part(root, hull, Vector3.ZERO, body, lie)
+	var glass := SphereMesh.new()
+	glass.radius = 0.75
+	glass.height = 1.1
+	part(root, glass, Vector3(5.5, 0.8, 0), Color("14314d"))
+	for s in [-1.0, 1.0]:
+		part(root, block(Vector3(2.6, 0.26, 5.0)), Vector3(0.4, 1.55, s * 2.5), body)
+		part(root, block(Vector3(1.7, 0.16, 4.5)), Vector3(0.1, 1.62, s * 7.2), body)
+		part(root, block(Vector3(1.5, 0.16, 3.6)), Vector3(-6.6, 0.8, s * 1.9), body)
+		var name_tag := Label3D.new()
+		name_tag.text = "IG ARENA"
+		name_tag.font_size = 96
+		name_tag.pixel_size = 0.012
+		name_tag.modulate = Color("ff9a1f")
+		name_tag.position = Vector3(-0.5, 0.1, s * 1.54)
+		name_tag.rotation.y = 0.0 if s > 0.0 else PI
+		root.add_child(name_tag)
+	var fin := PrismMesh.new()
+	fin.size = Vector3(2.8, 3.4, 0.24)
+	fin.left_to_right = 0.15
+	part(root, fin, Vector3(-6.2, 2.8, 0), body)
+	part(root, block(Vector3(0.3, 1.5, 1.7)), Vector3(-6.2, -0.45, 0), dark)
+	part(root, block(Vector3(3.2, 0.16, 1.8)), Vector3(-7.0, -1.6, 0), body, Vector3(0, 0, 0.3))
+	for z in [-5.8, -3.0, 3.0, 5.8]:
+		var pod := CapsuleMesh.new()
+		pod.radius = 0.5
+		pod.height = 2.6
+		part(root, pod, Vector3(1.3, 1.15, z), dark, lie)
+		part(root, tube(0.0, 0.25, 0.55), Vector3(2.8, 1.15, z), Color("e0ac2c"), lie)
+		var prop := Node3D.new()
+		prop.position = Vector3(2.62, 1.15, z)
+		root.add_child(prop)
+		part(prop, block(Vector3(0.07, 2.6, 0.2)), Vector3.ZERO, Color("c9ced4"))
+		part(prop, block(Vector3(0.07, 0.2, 2.6)), Vector3.ZERO, Color("c9ced4"))
 		var spin := prop.create_tween().set_loops()
-		spin.tween_property(prop, "rotation:x", TAU, 0.18).from(0.0)
+		spin.tween_property(prop, "rotation:x", TAU, 0.22).from(0.0)
 	return root
 
 func _process(delta: float) -> void:
@@ -58,18 +84,7 @@ func _process(delta: float) -> void:
 	var total: int = mini(game.ENEMIES, 30)
 	if dropped < total and game.plane_t > 0.06 + 0.8 * dropped / total:
 		dropped += 1
-		var one := Node3D.new()
-		var cloth := Color.from_hsv(randf(), 0.75, 0.9)
-		var dome := SphereMesh.new()
-		dome.radius = 2.0
-		dome.height = 1.7
-		dome.is_hemisphere = true
-		var top := part(one, dome, Vector3(0, 3.6, 0), cloth)
-		top.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
-		part(one, block(Vector3(0.5, 1.1, 0.35)), Vector3(0, 0.6, 0), Color("22262e"))
-		part(one, block(Vector3(0.3, 0.3, 0.3)), Vector3(0, 1.35, 0), Color("c68a63"))
-		for x in [-1.5, 1.5]:
-			part(one, block(Vector3(0.03, 2.9, 0.03)), Vector3(x * 0.5, 2.4, 0), Color("dddddd"), Vector3(0, 0, -x * 0.32))
+		var one: Node3D = load("res://scripts/para.gd").jumper(Color.from_hsv(randf(), 0.7, 0.8))
 		add_child(one)
 		one.position = game.plane.position + Vector3(0, -3, 0)
 		chutes.append({"node": one, "drift": Vector3(randf_range(-7, 7), -randf_range(10, 15), randf_range(-7, 7))})

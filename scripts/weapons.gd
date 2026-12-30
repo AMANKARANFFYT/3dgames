@@ -32,7 +32,7 @@ static func build(parts: Array) -> ArrayMesh:
 		else:  # nali: naap = (radius, lambai, 0)
 			shape = CylinderMesh.new()
 			shape.top_radius = p[1].x
-			shape.bottom_radius = p[1].x
+			shape.bottom_radius = p[1].z if p[1].z > 0.0 else p[1].x
 			shape.height = p[1].y
 			shape.radial_segments = 10
 			shape.rings = 1
@@ -54,53 +54,109 @@ static func mesh(kind: String) -> ArrayMesh:
 	var parts: Array = []
 	match kind:
 		"Pistol":
-			parts = [["box", Vector3(0.042, 0.05, 0.22), Vector3(0, 0.06, -0.07), steel],
-				["box", Vector3(0.038, 0.03, 0.19), Vector3(0, 0.022, -0.06), black],
-				["tube", Vector3(0.012, 0.04, 0), Vector3(0, 0.063, -0.195), black],
-				["box", Vector3(0.036, 0.13, 0.055), Vector3(0, -0.045, 0.012), black, 0.25],
-				["box", Vector3(0.012, 0.012, 0.075), Vector3(0, -0.028, -0.055), black],
-				["box", Vector3(0.012, 0.045, 0.01), Vector3(0, -0.008, -0.09), black],
-				["box", Vector3(0.01, 0.018, 0.015), Vector3(0, 0.093, -0.165), black],
-				["box", Vector3(0.03, 0.016, 0.014), Vector3(0, 0.092, 0.03), black]]
+			var silver := paint(Color("b9bec7"), 0.9, 0.28)
+			var grip := paint(Color("5a3720"), 0.0, 0.55)
+			parts = [["box", Vector3(0.044, 0.052, 0.24), Vector3(0, 0.062, -0.075), silver],
+				["box", Vector3(0.02, 0.008, 0.22), Vector3(0, 0.092, -0.075), steel],
+				["box", Vector3(0.038, 0.03, 0.2), Vector3(0, 0.022, -0.065), black],
+				["tube", Vector3(0.013, 0.04, 0), Vector3(0, 0.063, -0.208), steel],
+				["tube", Vector3(0.018, 0.012, 0), Vector3(0, 0.063, -0.19), gold],
+				["box", Vector3(0.026, 0.014, 0.07), Vector3(0, 0.002, -0.125), black],
+				["box", Vector3(0.036, 0.13, 0.055), Vector3(0, -0.045, 0.014), black, -0.25],
+				["box", Vector3(0.042, 0.09, 0.036), Vector3(0, -0.046, 0.014), grip, -0.25],
+				["box", Vector3(0.042, 0.016, 0.062), Vector3(0, -0.11, 0.031), steel, -0.25],
+				["box", Vector3(0.012, 0.008, 0.065), Vector3(0, -0.028, -0.052), black],
+				["box", Vector3(0.012, 0.035, 0.008), Vector3(0, -0.012, -0.084), black],
+				["box", Vector3(0.008, 0.028, 0.008), Vector3(0, -0.006, -0.048), gold, 0.2],
+				["box", Vector3(0.012, 0.024, 0.012), Vector3(0, 0.078, 0.048), steel, -0.4],
+				["box", Vector3(0.01, 0.018, 0.014), Vector3(0, 0.103, -0.175), gold],
+				["box", Vector3(0.01, 0.018, 0.016), Vector3(-0.012, 0.102, 0.028), black],
+				["box", Vector3(0.01, 0.018, 0.016), Vector3(0.012, 0.102, 0.028), black]]
+			for i in 4: parts.append(["box", Vector3(0.048, 0.04, 0.006), Vector3(0, 0.062, -0.004 + i * 0.012), black])
 		"Rifle":
-			parts = [["box", Vector3(0.055, 0.085, 0.3), Vector3(0, 0.05, -0.08), steel],
-				["box", Vector3(0.062, 0.065, 0.2), Vector3(0, 0.048, -0.33), tan],
+			var red := paint(Color("ff3b30"), 0.0, 0.4, 2.0)
+			parts = [["box", Vector3(0.055, 0.06, 0.3), Vector3(0, 0.065, -0.08), steel],
+				["box", Vector3(0.05, 0.04, 0.22), Vector3(0, 0.02, -0.07), black],
+				["box", Vector3(0.058, 0.022, 0.07), Vector3(0, 0.065, -0.06), black],
+				["box", Vector3(0.064, 0.066, 0.21), Vector3(0, 0.05, -0.335), tan],
+				["box", Vector3(0.03, 0.014, 0.16), Vector3(0, 0.012, -0.335), black],
+				["box", Vector3(0.03, 0.075, 0.036), Vector3(0, -0.032, -0.37), black],
 				["tube", Vector3(0.014, 0.2, 0), Vector3(0, 0.055, -0.53), black],
-				["tube", Vector3(0.022, 0.06, 0), Vector3(0, 0.055, -0.65), steel],
-				["tube", Vector3(0.009, 0.22, 0), Vector3(0, 0.092, -0.34), black],
-				["box", Vector3(0.012, 0.06, 0.018), Vector3(0, 0.095, -0.47), black],
-				["box", Vector3(0.042, 0.11, 0.075), Vector3(0, -0.04, -0.15), black, -0.15],
-				["box", Vector3(0.042, 0.09, 0.075), Vector3(0, -0.12, -0.175), black, -0.45],
-				["box", Vector3(0.038, 0.11, 0.05), Vector3(0, -0.04, 0.02), black, 0.3],
-				["tube", Vector3(0.022, 0.15, 0), Vector3(0, 0.045, 0.14), black],
-				["box", Vector3(0.048, 0.11, 0.13), Vector3(0, 0.025, 0.26), tan],
-				["box", Vector3(0.03, 0.028, 0.16), Vector3(0, 0.105, -0.08), black],
-				["tube", Vector3(0.027, 0.13, 0), Vector3(0, 0.145, -0.08), black],
-				["tube", Vector3(0.032, 0.015, 0), Vector3(0, 0.145, -0.15), gold]]
+				["tube", Vector3(0.009, 0.14, 0), Vector3(0, 0.089, -0.5), steel],
+				["box", Vector3(0.03, 0.055, 0.025), Vector3(0, 0.07, -0.565), steel],
+				["box", Vector3(0.012, 0.055, 0.016), Vector3(0, 0.12, -0.565), black],
+				["tube", Vector3(0.022, 0.07, 0), Vector3(0, 0.055, -0.655), steel],
+				["tube", Vector3(0.025, 0.008, 0), Vector3(0, 0.055, -0.64), black],
+				["tube", Vector3(0.025, 0.008, 0), Vector3(0, 0.055, -0.67), black],
+				["box", Vector3(0.042, 0.08, 0.075), Vector3(0, -0.035, -0.145), black, 0.1],
+				["box", Vector3(0.042, 0.08, 0.074), Vector3(0, -0.105, -0.16), black, 0.3],
+				["box", Vector3(0.044, 0.06, 0.072), Vector3(0, -0.162, -0.186), black, 0.52],
+				["box", Vector3(0.05, 0.014, 0.08), Vector3(0, -0.192, -0.204), gold, 0.52],
+				["box", Vector3(0.038, 0.11, 0.048), Vector3(0, -0.045, 0.025), black, -0.3],
+				["box", Vector3(0.012, 0.008, 0.075), Vector3(0, -0.03, -0.04), black],
+				["box", Vector3(0.008, 0.03, 0.008), Vector3(0, -0.012, -0.035), gold, 0.2],
+				["box", Vector3(0.07, 0.016, 0.02), Vector3(0, 0.085, 0.065), steel],
+				["tube", Vector3(0.022, 0.15, 0), Vector3(0, 0.055, 0.14), black],
+				["box", Vector3(0.046, 0.075, 0.13), Vector3(0, 0.038, 0.25), tan],
+				["box", Vector3(0.04, 0.05, 0.11), Vector3(0, -0.012, 0.255), tan, 0.35],
+				["box", Vector3(0.052, 0.13, 0.022), Vector3(0, 0.012, 0.325), black],
+				["box", Vector3(0.034, 0.032, 0.09), Vector3(0, 0.12, -0.07), black],
+				["tube", Vector3(0.028, 0.1, 0), Vector3(0, 0.158, -0.07), black],
+				["tube", Vector3(0.031, 0.012, 0), Vector3(0, 0.158, -0.115), gold],
+				["tube", Vector3(0.02, 0.006, 0), Vector3(0, 0.158, -0.123), red]]
+			for i in 7: parts.append(["box", Vector3(0.028, 0.012, 0.018), Vector3(0, 0.101, 0.04 - i * 0.032), black])
+			for i in 4: parts.append(["box", Vector3(0.068, 0.014, 0.024), Vector3(0, 0.052, -0.262 - i * 0.048), black])
 		"Shotgun":
-			parts = [["box", Vector3(0.06, 0.09, 0.24), Vector3(0, 0.045, -0.04), steel],
-				["tube", Vector3(0.021, 0.52, 0), Vector3(0, 0.072, -0.41), steel],
-				["tube", Vector3(0.018, 0.44, 0), Vector3(0, 0.03, -0.37), black],
-				["box", Vector3(0.066, 0.06, 0.18), Vector3(0, 0.03, -0.36), wood],
-				["box", Vector3(0.045, 0.09, 0.09), Vector3(0, -0.015, 0.09), wood, 0.45],
-				["box", Vector3(0.052, 0.12, 0.2), Vector3(0, -0.015, 0.23), wood, 0.16],
-				["box", Vector3(0.056, 0.125, 0.025), Vector3(0, -0.033, 0.34), black, 0.16],
+			var dark_wood := paint(Color("4a2a14"), 0.0, 0.55)
+			var shell := paint(Color("c4332b"), 0.1, 0.45)
+			parts = [["box", Vector3(0.062, 0.095, 0.24), Vector3(0, 0.045, -0.04), steel],
+				["box", Vector3(0.04, 0.012, 0.2), Vector3(0, 0.097, -0.04), black],
+				["tube", Vector3(0.022, 0.52, 0), Vector3(0, 0.072, -0.41), steel],
+				["tube", Vector3(0.019, 0.46, 0), Vector3(0, 0.03, -0.38), black],
+				["box", Vector3(0.05, 0.085, 0.022), Vector3(0, 0.052, -0.58), black],
+				["tube", Vector3(0.027, 0.03, 0), Vector3(0, 0.072, -0.665), black],
+				["box", Vector3(0.068, 0.062, 0.17), Vector3(0, 0.03, -0.35), wood],
+				["box", Vector3(0.045, 0.1, 0.06), Vector3(0, -0.032, 0.08), wood, -0.45],
+				["box", Vector3(0.012, 0.008, 0.07), Vector3(0, -0.03, 0.01), black],
+				["box", Vector3(0.008, 0.03, 0.008), Vector3(0, -0.014, 0.018), gold, 0.2],
+				["box", Vector3(0.05, 0.05, 0.08), Vector3(0, 0.015, 0.105), wood, 0.16],
+				["box", Vector3(0.052, 0.1, 0.2), Vector3(0, -0.005, 0.22), wood, 0.16],
+				["box", Vector3(0.056, 0.125, 0.025), Vector3(0, -0.028, 0.325), black, 0.16],
 				["box", Vector3(0.012, 0.018, 0.015), Vector3(0, 0.102, -0.65), gold]]
+			for i in 5: parts.append(["box", Vector3(0.072, 0.066, 0.008), Vector3(0, 0.03, -0.29 - i * 0.03), dark_wood])
+			for i in 4:  # side mein lage cartridge
+				parts.append(["tube", Vector3(0.012, 0.045, 0), Vector3(0.04, 0.055, -0.1 + i * 0.028), shell, PI / 2.0])
+				parts.append(["tube", Vector3(0.0128, 0.012, 0), Vector3(0.04, 0.028, -0.1 + i * 0.028), gold, PI / 2.0])
 		"Sniper":
 			var green := paint(Color("3f5230"), 0.25, 0.5)
-			parts = [["box", Vector3(0.055, 0.08, 0.34), Vector3(0, 0.05, -0.08), green],
-				["box", Vector3(0.05, 0.05, 0.22), Vector3(0, 0.038, -0.36), green],
-				["tube", Vector3(0.014, 0.5, 0), Vector3(0, 0.06, -0.62), steel],
-				["tube", Vector3(0.024, 0.09, 0), Vector3(0, 0.06, -0.91), black],
-				["tube", Vector3(0.026, 0.24, 0), Vector3(0, 0.15, -0.09), black],
-				["tube", Vector3(0.038, 0.06, 0), Vector3(0, 0.15, -0.23), black],
-				["tube", Vector3(0.033, 0.05, 0), Vector3(0, 0.15, 0.05), black],
-				["tube", Vector3(0.039, 0.008, 0), Vector3(0, 0.15, -0.264), gold],
-				["box", Vector3(0.016, 0.05, 0.03), Vector3(0, 0.11, -0.09), steel],
-				["box", Vector3(0.04, 0.09, 0.07), Vector3(0, -0.035, -0.12), black],
-				["box", Vector3(0.038, 0.11, 0.05), Vector3(0, -0.04, 0.03), black, 0.3],
-				["box", Vector3(0.05, 0.1, 0.24), Vector3(0, 0.015, 0.23), green, 0.08],
-				["box", Vector3(0.052, 0.12, 0.025), Vector3(0, 0.005, 0.36), black, 0.08]]
+			var lens := paint(Color("4fc3ff"), 0.2, 0.2, 1.4)
+			parts = [["box", Vector3(0.055, 0.075, 0.34), Vector3(0, 0.048, -0.08), green],
+				["box", Vector3(0.05, 0.05, 0.24), Vector3(0, 0.038, -0.36), green],
+				["tube", Vector3(0.015, 0.5, 0), Vector3(0, 0.062, -0.62), steel],
+				["tube", Vector3(0.019, 0.16, 0), Vector3(0, 0.062, -0.52), black],
+				["tube", Vector3(0.025, 0.09, 0), Vector3(0, 0.062, -0.91), black],
+				["tube", Vector3(0.024, 0.26, 0), Vector3(0, 0.15, -0.09), black],
+				["tube", Vector3(0.026, 0.07, 0.04), Vector3(0, 0.15, -0.235), black],
+				["tube", Vector3(0.034, 0.05, 0.026), Vector3(0, 0.15, 0.06), black],
+				["tube", Vector3(0.041, 0.008, 0), Vector3(0, 0.15, -0.262), gold],
+				["tube", Vector3(0.033, 0.006, 0), Vector3(0, 0.15, -0.269), lens],
+				["box", Vector3(0.02, 0.028, 0.02), Vector3(0, 0.182, -0.09), black],
+				["box", Vector3(0.03, 0.018, 0.018), Vector3(0.028, 0.15, -0.09), black],
+				["box", Vector3(0.016, 0.05, 0.022), Vector3(0, 0.108, -0.17), steel],
+				["box", Vector3(0.016, 0.05, 0.022), Vector3(0, 0.108, -0.01), steel],
+				["box", Vector3(0.07, 0.012, 0.012), Vector3(0.045, 0.065, 0.045), steel],
+				["box", Vector3(0.024, 0.024, 0.024), Vector3(0.088, 0.062, 0.045), black],
+				["box", Vector3(0.04, 0.085, 0.07), Vector3(0, -0.03, -0.11), black],
+				["box", Vector3(0.038, 0.11, 0.048), Vector3(0, -0.042, 0.035), black, -0.3],
+				["box", Vector3(0.012, 0.008, 0.07), Vector3(0, -0.028, -0.03), black],
+				["box", Vector3(0.008, 0.028, 0.008), Vector3(0, -0.012, -0.028), gold, 0.2],
+				["box", Vector3(0.05, 0.06, 0.24), Vector3(0, 0.04, 0.21), green],
+				["box", Vector3(0.045, 0.03, 0.29), Vector3(0, -0.056, 0.2), green, -0.09],
+				["box", Vector3(0.044, 0.028, 0.12), Vector3(0, 0.082, 0.22), black],
+				["box", Vector3(0.054, 0.135, 0.028), Vector3(0, 0.005, 0.345), black],
+				["box", Vector3(0.01, 0.012, 0.2), Vector3(-0.022, 0.008, -0.4), black],
+				["box", Vector3(0.01, 0.012, 0.2), Vector3(0.022, 0.008, -0.4), black]]
+			for i in 3: parts.append(["box", Vector3(0.058, 0.012, 0.01), Vector3(0, 0.062, -0.885 - i * 0.026), steel])
 		"grenade":
 			var army := paint(Color("3d4f2a"), 0.35, 0.5)
 			parts = [["tube", Vector3(0.075, 0.15, 0), Vector3.ZERO, army, PI / 2.0], ["tube", Vector3(0.08, 0.02, 0), Vector3.ZERO, black, PI / 2.0],

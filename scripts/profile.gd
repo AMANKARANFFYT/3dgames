@@ -52,7 +52,7 @@ static func make_uid(device: String) -> String:
 
 func rank() -> Array:
 	var t: Array = preload("res://scripts/rank.gd").tier(int(game.pref("stats", "points", 0)))
-	return [t[1], Color(t[2])]
+	return [preload("res://scripts/rank.gd").full(int(game.pref("stats", "points", 0))), Color(t[2])]
 
 func shut() -> void:
 	game.lobby_ui.visible = true
@@ -123,15 +123,10 @@ func paint() -> void:
 	var r := rank()
 	var points := stat("points")
 	panel(Rect2(x + 10, 220, w - 20, 92), Color("1c1148"), r[1])
-	var col := (w - 20) / 4.0
-	words("BR RANK", Vector2(x + 10, 240), 15, Color.WHITE, col)
-	words("Season 1", Vector2(x + 10, 266), 13, Color("b9a8ff"), col)
-	var style := "RUSHER" if stat("kills") >= 10 else "NAYA"
-	var cells := [[r[1], str(points), 1], [Color("ff4b3e"), r[0], 3], [Color("e0364f"), style, 2]]
-	for k in 3:
-		var cx: float = x + 10 + col * (k + 1.5)
-		medal(Vector2(cx, 253), 26, cells[k][0], cells[k][2])
-		words(cells[k][1], Vector2(cx - col / 2, 284), 13, Color.WHITE, col)
+	var Badge = preload("res://scripts/rank_badge.gd")
+	Badge.banner(page, Rect2(x + 14, 220, w - 28, 60), Badge.index(points), who, r[0])
+	var info: String = Badge.bar(page, Rect2(x + 24, 282, w - 48, 9), points)
+	words(info, Vector2(x + 24, 294), 12)
 	# badge patti: jeete hue badge
 	panel(Rect2(x + 10, 322, w - 20, 86), Color("140c36"), Color("8b4dff"))
 	var list := badge_list()

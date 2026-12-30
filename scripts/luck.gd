@@ -1,5 +1,5 @@
 extends "res://scripts/pass.gd"
-# Luck Royale: sirf game ke andar kamaye ₹ se spin, asli paisa nahi
+# Luck Royale: sirf game ke andar kamaye Coins se spin, asli paisa nahi
 const Icon = preload("res://scripts/icon.gd")
 const ONE := 100
 const FIVE := 450
@@ -7,7 +7,7 @@ const PITY := 50  # itne spin mein grand prize pakka
 # [naam, kism, qeemat, rang, chance %]
 const GRAND := [["Barfani parachute", "chute", "bfeaff", "3fb8ff", 1], ["Royale Raja", "title", "Royale Raja", "f0a11c", 1], ["Barf Samrat bundle", "bundle", "barf", "bfeaff", 1]]
 const OTHER := [["Neon parachute", "chute", "39ff88", "1fc47a", 5], ["Lava parachute", "chute", "ff3b1f", "ff7a2e", 5], ["Galaxy parachute", "chute", "4b2bbf", "9a4dff", 5],
-	["Jaanbaaz", "title", "Jaanbaaz", "20b8c8", 6], ["₹500", "cash", 500, "e8a012", 6], ["₹150", "cash", 150, "4a6fa5", 20], ["₹60", "cash", 60, "4a6fa5", 25], ["₹30", "cash", 30, "4a6fa5", 25]]
+	["Jaanbaaz", "title", "Jaanbaaz", "20b8c8", 6], ["500 Coins", "cash", 500, "e8a012", 6], ["150 Coins", "cash", 150, "4a6fa5", 20], ["60 Coins", "cash", 60, "4a6fa5", 25], ["30 Coins", "cash", 30, "4a6fa5", 25]]
 
 func _ready() -> void:
 	layer = 15
@@ -24,7 +24,7 @@ func draw_page() -> void:
 	sheet.position = Vector2((view.x - 920) / 2.0, (view.y - 510) / 2.0)
 	page.add_child(sheet)
 	words("LUCK ROYALE", Vector2(0, 2), 34, GOLD)
-	words("₹ %d" % game.cash, Vector2(700, 14), 20, Color(0.55, 1.0, 0.65))
+	words("%d Coins" % game.cash, Vector2(700, 14), 20, Color(0.55, 1.0, 0.65))
 	button("✕", Vector2(862, 0), Vector2(58, 48), Color(0.45, 0.08, 0.1)).pressed.connect(shut)
 	button("JADU CHAKKAR  ▶", Vector2(330, 2), Vector2(240, 46), Color(0.4, 0.1, 0.55)).pressed.connect(func():
 		var screen = load("res://scripts/wheel.gd").new()
@@ -42,8 +42,8 @@ func draw_page() -> void:
 	won.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	won.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	won.size = Vector2(310, 130)
-	button("1 SPIN   ₹%d" % ONE, Vector2(100, 448), Vector2(220, 52), Color(0.05, 0.4, 0.75)).pressed.connect(spin.bind(1, ONE))
-	button("5 SPIN   ₹%d" % FIVE, Vector2(340, 448), Vector2(220, 52), Color(0.85, 0.55, 0.02)).pressed.connect(spin.bind(5, FIVE))
+	button("1 SPIN   %d Coins" % ONE, Vector2(100, 448), Vector2(220, 52), Color(0.05, 0.4, 0.75)).pressed.connect(spin.bind(1, ONE))
+	button("5 SPIN   %d Coins" % FIVE, Vector2(340, 448), Vector2(220, 52), Color(0.85, 0.55, 0.02)).pressed.connect(spin.bind(5, FIVE))
 	words("Grand prize pakka:\n%d spin mein" % (PITY - int(game.pref("luck", "count", 0))), Vector2(590, 452), 16, GOLD)
 
 func prize(p: Array, pos: Vector2, size: Vector2) -> void:
@@ -75,7 +75,7 @@ func roll(pool: Array) -> Array:
 
 func spin(times: int, price: int) -> void:
 	if game.cash < price:
-		note = "₹%d chahiye. Match khelkar kamao!" % price
+		note = "%d Coins chahiye. Match khelkar kamao!" % price
 		draw_page.call_deferred()
 		return
 	game.cash -= price
@@ -90,7 +90,7 @@ func spin(times: int, price: int) -> void:
 			got.append(p[0])
 		elif owned(p):
 			game.cash += 50
-			got.append("%s (dobara, ₹50)" % p[0])
+			got.append("%s (dobara, 50 Coins)" % p[0])
 		else:
 			game.keep("luck", str(p[2]), true)
 			game.keep("pass", p[1], p[2])
@@ -98,6 +98,6 @@ func spin(times: int, price: int) -> void:
 			got.append(p[0])
 	game.keep("luck", "count", count)
 	game.keep("game", "cash", game.cash)
-	game.cash_chip.text = "₹ %d" % game.cash
+	game.cash_chip.text = "%d Coins" % game.cash
 	note = "Mila: " + ", ".join(got)
 	draw_page.call_deferred()

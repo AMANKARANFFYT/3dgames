@@ -36,17 +36,25 @@ func _ready() -> void:
 	back.add_child(bar)
 	add_child(layer)
 	# Pehle studio splash
-	var splash := ColorRect.new()
-	splash.color = Color("08041a")
+	var splash := TextureRect.new()
+	splash.texture = load("res://assets/ui/splash.jpg")
+	splash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	splash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	splash.size = view
-	var logo := Label.new()
-	logo.text = "AK\nGAMES"
-	logo.size = view
-	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	logo.add_theme_font_size_override("font_size", 80)
-	logo.modulate = Color("ff2d75")
-	splash.add_child(logo)
+	var bold: Font = load("res://assets/fonts/BarlowSemiCondensed-Bold.ttf")
+	for item in [["AK GAMES", 112, Color(1.0, 0.8, 0.35), -70], ["—  P R E S E N T S  —", 24, Color(0.92, 0.92, 0.95), 40]]:
+		var logo := Label.new()
+		logo.text = item[0]
+		logo.size = Vector2(view.x, 140)
+		logo.position = Vector2(0, view.y / 2.0 - 70.0 + item[3])
+		logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		logo.add_theme_font_override("font", bold)
+		logo.add_theme_font_size_override("font_size", item[1])
+		logo.add_theme_color_override("font_color", item[2])
+		logo.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.0))
+		logo.add_theme_constant_override("outline_size", 14 if item[1] > 50 else 6)
+		splash.add_child(logo)
 	layer.add_child(splash)
 	await get_tree().create_timer(1.2).timeout
 	await create_tween().tween_property(splash, "modulate:a", 0.0, 0.4).finished

@@ -24,8 +24,11 @@ jobs:
           mv templates/* ~/.local/share/godot/export_templates/4.4.1.stable/
           rm -rf templates templates.tpz godot.zip
       - name: Set up Android signing and SDK path
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -keystore "$HOME/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug"
+          test -n "$KEYSTORE_B64" || { echo "GitHub secret KEYSTORE_B64 nahi mila"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/debug.keystore"
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.4.tres <<SETTINGS
           [gd_resource type="EditorSettings" format=3]

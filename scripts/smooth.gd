@@ -126,8 +126,8 @@ func _physics_process(delta: float) -> void:
 	if door_button and menu.visible and inside(): move_to(outside)
 	if door_button != null and driving == null:
 		if menu.visible or crouching or dead_time > 0.0: run_lock = false
-		# RUN chalu ho, ya joystick poora aage dabaya ho
-		running = not crouching and (run_lock or stick.length() > 0.96)
+		# sprint sirf RUN se; joystick poora dabane par aaram wali jog
+		running = not crouching and run_lock
 	if run_lock and touch_id == -1 and driving == null:
 		stick = Vector2(0, -1)  # RUN lock: bina joystick ke bhi aage daudo
 		auto_stick = true

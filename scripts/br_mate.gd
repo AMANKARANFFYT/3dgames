@@ -4,6 +4,8 @@ var slot := 0
 var down_left := 0.0  # gire hue saathi ke paas itne second
 var helping := 0.0
 var label: Label3D
+const Badge = preload("res://scripts/rank_badge.gd")
+const Recruit = preload("res://scripts/recruit.gd")
 
 func _ready() -> void:
 	super._ready()
@@ -13,8 +15,21 @@ func _ready() -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.font_size = 26
-	label.pixel_size = 0.005
+	label.pixel_size = 0.0018
+	label.fixed_size = true  # paas aane par naam bada nahi hoga
 	add_child(label)
+	var tier := 0
+	for p in Recruit.PLAYERS:
+		if p[0] == tag: tier = p[1]
+	var crest := Sprite3D.new()  # naam ke upar rank
+	crest.texture = Badge.CRESTS[tier]
+	crest.position.y = label.position.y
+	crest.offset = Vector2(0, 170)
+	crest.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	crest.no_depth_test = true
+	crest.fixed_size = true
+	crest.pixel_size = 0.00022
+	add_child(crest)
 	arm()
 	show_name()
 
@@ -39,7 +54,7 @@ func hit(amount: float, _by_player: bool) -> void:
 func rise() -> void:
 	dead = false
 	down_left = 0.0
-	health = 60.0
+	health = 120.0
 	collision_layer = 2
 	body.busy = 0.0
 	arm()
@@ -77,6 +92,16 @@ func _physics_process(delta: float) -> void:
 		elif down_left <= 0.0: visible = false
 		return
 	var gap: float = position.distance_to(game.player.position)
+	if game.knocked and game.helper() == self:  # ladai chhod kar uthane jao
+		target = null
+		scan = 0.5
+		goal = game.player.position
+		think = 0.5
+		walk_pace = 5.0
+		if gap < 2.0: goal = position
+		super._physics_process(delta)
+		visible = true
+		return
 	if gap > 30.0:  # peeche reh gaya (ya tum gaadi mein nikal gaye)
 		position = follow_spot() + Vector3(0, 0.5, 0)
 		velocity = Vector3.ZERO

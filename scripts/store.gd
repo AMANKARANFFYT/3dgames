@@ -1,5 +1,5 @@
 extends "res://scripts/pass.gd"
-# Store: bundle aur parachute, sirf game ke andar kamaye ₹ se
+# Store: bundle aur parachute, sirf game ke andar kamaye Coins se
 const Icon = preload("res://scripts/icon.gd")
 const Bundles = preload("res://scripts/bundles.gd")
 const CHUTES := [["Aasmani parachute", "35d6d0", 600], ["Laal parachute", "e0364f", 600], ["Safed parachute", "f4f6fa", 900], ["Baingani parachute", "6a2fd0", 900], ["Narangi parachute", "ff8c1a", 1200], ["Heera parachute", "7df9ff", 2500]]
@@ -26,7 +26,7 @@ func draw_page() -> void:
 			tab = key
 			note = ""
 			draw_page.call_deferred())
-	words("₹ %d" % game.cash, Vector2(700, 14), 20, Color(0.55, 1.0, 0.65))
+	words("%d Coins" % game.cash, Vector2(700, 14), 20, Color(0.55, 1.0, 0.65))
 	button("✕", Vector2(862, 0), Vector2(58, 48), Color(0.45, 0.08, 0.1)).pressed.connect(shut)
 	var i := 0
 	if tab == "bundle":
@@ -55,7 +55,7 @@ func item_card(i: int, title: String, kind: String, key: String, tone: String, p
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var has: bool = game.pref("luck", key, false)
 	var on: bool = str(game.pref("pass", "bundle" if kind == "kapde" else kind, "")) == key
-	var text := "PEHNA HAI ✓" if on else ("PEHNO" if has else ("₹%d" % price if price > 0 else "LUCK ROYALE"))
+	var text := "PEHNA HAI ✓" if on else ("PEHNO" if has else ("%d Coins" % price if price > 0 else "LUCK ROYALE"))
 	var b := button(text, pos + Vector2(16, 144), Vector2(190, 40), Color(0.06, 0.4, 0.22) if has else Color(0.85, 0.5, 0.02))
 	b.disabled = not has and price == 0
 	b.pressed.connect(take.bind(kind, key, price))
@@ -64,13 +64,13 @@ func item_card(i: int, title: String, kind: String, key: String, tone: String, p
 func take(kind: String, key: String, price: int) -> void:
 	if not game.pref("luck", key, false):
 		if game.cash < price:
-			note = "₹%d chahiye, match khelkar kamao!" % price
+			note = "%d Coins chahiye, match khelkar kamao!" % price
 			draw_page.call_deferred()
 			return
 		game.cash -= price
 		game.keep("game", "cash", game.cash)
 		game.keep("luck", key, true)
-		game.cash_chip.text = "₹ %d" % game.cash
+		game.cash_chip.text = "%d Coins" % game.cash
 	var slot := "bundle" if kind == "kapde" else kind
 	game.keep("pass", slot, "" if slot == "bundle" and str(game.pref("pass", slot, "")) == key else key)
 	if slot == "bundle": game.wear()

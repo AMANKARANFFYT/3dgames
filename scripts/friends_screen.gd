@@ -1,4 +1,6 @@
 extends "res://scripts/social.gd"
+const Rank = preload("res://scripts/rank.gd")
+const Badge = preload("res://scripts/rank_badge.gd")
 var note := ""
 
 func _init(g) -> void:
@@ -45,6 +47,17 @@ func draw_page() -> void:
 	card("Tumhari ID: " + net.code, note)
 	await call(tab + "_page", net, mine)
 
+func crest(line: Node, user: Dictionary) -> void:
+	var points := int(user.get("points", 0))
+	var icon := TextureRect.new()
+	icon.texture = Badge.CRESTS[Badge.index(points)]
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(52, 44)
+	icon.tooltip_text = Rank.full(points)
+	line.add_child(icon)
+	line.move_child(icon, 0)
+
 func act(text: String, row: Node, job: Callable) -> void:
 	var b := button(text, true)
 	b.custom_minimum_size.x = 100
@@ -67,10 +80,11 @@ func dost_page(net: Node, mine: Control) -> void:
 		if mine != page: return
 		if not u[1] is Dictionary: continue
 		var online: bool = net.now - float(u[1].get("seen", 0)) < 60000.0
-		var line := card(str(u[1].get("name", "")), "● Online" if online else "Offline")
+		var line := card(str(u[1].get("name", "")), ("● Online" if online else "Offline") + "  |  " + Rank.full(int(u[1].get("points", 0))))
 		(line.get_child(0) as Label).custom_minimum_size.x = 500
 		act("BULAO", line, func(): return await net.invite(other))
 		act("BLOCK", line, func(): await net.block(other))
+		crest(line, u[1])
 
 func request_page(net: Node, mine: Control) -> void:
 	var r: Array = await net.db(HTTPClient.METHOD_GET, "inbox/" + net.uid)
@@ -94,4 +108,4 @@ func top_page(net: Node, mine: Control) -> void:
 	var all: Array = r[1].values()
 	all.sort_custom(func(a, b): return a.get("kills", 0) > b.get("kills", 0))
 	for i in all.size():
-		card("#%d  %s" % [i + 1, all[i].get("name", "")], "Kills: %d" % all[i].get("kills", 0))
+		crest(card("#%d  %s" % [i + 1, all[i].get("name", "")], "Kills: %d  |  %s" % [all[i].get("kills", 0), Rank.full(int(all[i].get("points", 0)))]), all[i])

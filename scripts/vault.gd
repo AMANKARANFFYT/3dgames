@@ -44,7 +44,7 @@ func draw_page() -> void:
 	if page: page.queue_free()
 	var view := get_viewport().get_visible_rect().size
 	page = ColorRect.new()
-	page.color = Color(0.03, 0.05, 0.14, 1.0)
+	page.color = Color(0.03, 0.05, 0.14, 0.98)
 	page.size = view
 	add_child(page)
 	sheet = Control.new()
@@ -58,7 +58,7 @@ func draw_page() -> void:
 			page_no = 0
 			draw_page.call_deferred())
 	button("✕", Vector2(862, 0), Vector2(58, 48), Color(0.45, 0.08, 0.1)).pressed.connect(shut)
-	words("₹ %d" % game.cash, Vector2(0, 468), 20, Color(0.55, 1.0, 0.65))
+	words("%d Coins" % game.cash, Vector2(0, 468), 20, Color(0.55, 1.0, 0.65))
 	words(note, Vector2(150, 472), 17, GOLD)
 	var list := mine()
 	var pages := maxi(1, ceili(list.size() / 8.0))

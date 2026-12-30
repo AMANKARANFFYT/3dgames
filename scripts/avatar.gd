@@ -22,7 +22,16 @@ static var motion := {}
 var motion_bones := PackedInt32Array()
 var clip := "idle"
 var crouching := false
+var backward := false  # nishana aage, chaal peeche
+var airborne := false  # jahaz se koodte waqt: na daud, na parchhai
 var frame_time := 0.0
+var phase := randf()  # chaal ka chakkar (0-1); walk se run mein kadam nahi tootta
+var person: Node3D
+var lean := Vector2.ZERO  # x = aage jhukna, y = mod par jhukna
+var last_yaw := 0.0
+var last_speed := 0.0
+var shade: MeshInstance3D
+static var shade_mesh: QuadMesh
 var skip := 0.0
 static var detail := true
 const POLICE = 6  # sirf police ke liye
@@ -55,6 +64,7 @@ func _ready() -> void:
 	last = global_position
 	source = model.find_children("*","Skeleton3D",true,false)[0]
 	build_person()
+	ground_shadow()
 	hand = BoneAttachment3D.new()
 	target.add_child(hand)
 	hand.bone_idx = target.find_bone("Bip01 R Hand")
@@ -63,7 +73,7 @@ func _ready() -> void:
 
 func build_person() -> void:
 	var key: String = LOOKS[look][1]
-	var person: Node3D = load(PEOPLE+key+".fbx").instantiate()
+	person = load(PEOPLE+key+".fbx").instantiate()
 	person.rotation.y = PI
 	add_child(person)
 	target = person.find_children("*","Skeleton3D",true,false)[0]
@@ -71,32 +81,19 @@ func build_person() -> void:
 		for i in mi.mesh.get_surface_count():
 			var label: String = mi.mesh.surface_get_material(i).resource_name.to_lower()
 			var m := StandardMaterial3D.new()
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			m.roughness = 0.68
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			if "opacity" in label:
 				m.albedo_texture = load(PEOPLE+key+"_opacity.png")
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				m.alpha_scissor_threshold = 0.35
+				m.alpha_scissor_threshold = 0.4
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
-				m.roughness = 0.45
-				m.metallic_specular = 0.55
-				if detail:
-					m.rim_enabled = true
-					m.rim = 0.30
-					m.rim_tint = 0.40
 			else:
-				var is_head := "head" in label
-				var piece := "_head" if is_head else "_body"
+				var piece := "_head" if "head" in label else "_body"
 				m.albedo_texture = load(PEOPLE+key+piece+".jpg")
-				m.roughness = 0.56 if is_head else 0.82
-				m.metallic_specular = 0.42 if is_head else 0.28
 				m.normal_enabled = detail
-				m.normal_scale = 1.2 if is_head else 1.35
 				if not detail: m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 				m.normal_texture = load(PEOPLE+key+piece+"_n.jpg")
-				if detail:
-					m.rim_enabled = true
-					m.rim = 0.24 if is_head else 0.16
-					m.rim_tint = 0.65 if is_head else 0.35
 			if mine and Bundles.LIST.has(bundle) and not "opacity" in label and not "head" in label:
 				var b: Array = Bundles.LIST[bundle]
 				m.albedo_color = Color(b[1])
@@ -161,7 +158,8 @@ func retarget(k: float, only_arms := false) -> void:
 # asli insaan se record ki hui chaal
 func mocap(k: float) -> void:
 	var data: Dictionary = motion.clips[("f_" if LOOKS[look][1] in FEMALE else "m_") + clip]
-	var at: float = fposmod(frame_time / data.length, 1.0) * data.frames
+	var cycle: float = frame_time / data.length if clip == "idle" else phase
+	var at: float = fposmod(cycle, 1.0) * data.frames
 	var first := int(at) % int(data.frames)
 	var second: int = (first + 1) % int(data.frames)
 	var blend: float = at - floorf(at)
@@ -197,15 +195,58 @@ func pose(delta: float) -> void:
 		turn_bone(root, target.get_bone_rest(root).basis.get_rotation_quaternion(), k)
 		retarget(k)
 		return
-	var next := "idle" if speed < 0.25 else ("walk" if speed < 2.3 else "run")
-	if next != clip:
-		clip = next
-		if next != "idle": frame_time = 0.0
+	var run_at := 1.9 if clip == "run" else 2.3  # beech mein baar baar na badle
+	clip = "idle" if speed < 0.2 else ("walk" if speed < run_at else "run")
 	var data: Dictionary = motion.clips[("f_" if LOOKS[look][1] in FEMALE else "m_") + clip]
 	# pair zameen par na phislein: animation ki raftaar = chalne ki raftaar
-	frame_time += step * (clampf(speed / data.speed, 0.6, 1.9) if clip != "idle" else 1.0)
+	frame_time += step
+	if clip != "idle": phase = fposmod(phase + step * clampf(speed / data.speed, 0.7, 1.4) / data.length * (-1.0 if backward else 1.0), 1.0)
 	mocap(k)
 	if gun_name != "": retarget(k, true)
+
+# tez daudte waqt aage aur mod par andar ki taraf halka jhukao
+func body_lean(delta: float) -> void:
+	if not person or delta <= 0.0: return
+	var turn := wrapf(global_rotation.y - last_yaw, -PI, PI) / delta
+	last_yaw = global_rotation.y
+	var push := (speed - last_speed) / delta
+	last_speed = speed
+	var want := Vector2.ZERO
+	if busy <= 0.0 and not crouching and speed > 0.3:
+		want.x = clampf(speed * 0.012 + push * 0.008, -0.05, 0.12)
+		want.y = clampf(turn * speed * 0.012, -0.10, 0.10)
+	lean = lean.lerp(want, minf(1.0, delta * 7.0))
+	person.basis = Basis(Vector3.BACK, lean.y) * Basis(Vector3.RIGHT, -lean.x) * Basis(Vector3.UP, PI)
+	if shade: shade.visible = not airborne and absf(global_position.y - floor_y()) < 0.3
+
+func floor_y() -> float:
+	var body := get_parent() as CharacterBody3D
+	return global_position.y + 1.0 if body and mine and not body.is_on_floor() else global_position.y
+
+# pair ke neeche halki parchhai: banda zameen se juda dikhta hai
+func ground_shadow() -> void:
+	if not shade_mesh:
+		var fade := Gradient.new()
+		fade.set_color(0, Color(0, 0, 0, 0.5))
+		fade.set_color(1, Color(0, 0, 0, 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = fade
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = tex
+		shade_mesh = QuadMesh.new()
+		shade_mesh.size = Vector2(0.85, 0.85)
+		shade_mesh.orientation = PlaneMesh.FACE_Y
+		shade_mesh.material = m
+	shade = MeshInstance3D.new()
+	shade.mesh = shade_mesh
+	shade.position.y = 0.04
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shade)
 
 func act(name: String, time: float) -> void:
 	busy = time
@@ -262,34 +303,89 @@ func wear() -> void:
 		item.node.visible = is_visible_in_tree()
 		item.node.global_transform = Transform3D(turn, item.bone.global_position + turn * lift)
 
-# goli chalte hi jhatka aur aag ki chamak
+# goli chalte hi jhatka, aag ki chamak aur khali khokha bahar
+static var shell_mesh: CylinderMesh
+
 func kick() -> void:
 	if not gun_node: return
-	recoil = 1.0
+	recoil = {"Pistol": 1.0, "Rifle": 0.7, "Shotgun": 2.0, "Sniper": 2.2}.get(gun_name, 1.0)
+	var big: float = 1.6 if gun_name in ["Shotgun", "Sniper"] else 1.0
+	var glow := Weapons.paint(Color(1.0, 0.72, 0.2), 0.0, 1.0, 4.0)
 	var flash := MeshInstance3D.new()
-	var star := SphereMesh.new()
-	star.radius = 0.05
-	star.height = 0.1
-	star.radial_segments = 6
-	star.rings = 3
-	flash.mesh = star
-	flash.material_override = Weapons.paint(Color(1.0, 0.72, 0.2), 0.0, 1.0, 4.0)
+	var core := SphereMesh.new()
+	core.radius = 0.035
+	core.height = 0.07
+	core.radial_segments = 6
+	core.rings = 3
+	flash.mesh = core
+	flash.material_override = glow
 	flash.position = Weapons.muzzle(gun_name)
-	flash.scale = Vector3(1.0, 1.0, 2.6)
+	flash.scale = Vector3(1.0, 1.0, 3.0) * big
 	flash.rotation.z = randf() * TAU
 	gun_node.add_child(flash)
+	for i in 3:  # sitare jaisi lapat
+		var ray := MeshInstance3D.new()
+		var blade := BoxMesh.new()
+		blade.size = Vector3(0.2, 0.012, 0.012)
+		ray.mesh = blade
+		ray.material_override = glow
+		ray.rotation.z = i * PI / 3.0
+		flash.add_child(ray)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.65, 0.25)
-	light.light_energy = 2.5
+	light.light_energy = 2.5 * big
 	light.omni_range = 4.0
 	flash.add_child(light)
-	get_tree().create_timer(0.05).timeout.connect(func():
-		if is_instance_valid(flash): flash.queue_free())
+	get_tree().create_timer(0.05).timeout.connect(flash.queue_free)
+	if gun_name != "Sniper": eject_shell()
+
+func eject_shell() -> void:
+	if not shell_mesh:
+		shell_mesh = CylinderMesh.new()
+		shell_mesh.top_radius = 0.008
+		shell_mesh.bottom_radius = 0.008
+		shell_mesh.height = 0.035
+		shell_mesh.radial_segments = 6
+		shell_mesh.rings = 1
+	var shell := MeshInstance3D.new()
+	shell.mesh = shell_mesh
+	shell.material_override = Weapons.paint(Color("c4332b") if gun_name == "Shotgun" else Color("d9a53a"), 0.8, 0.3)
+	shell.top_level = true
+	add_child(shell)
+	var turn := global_basis.orthonormalized()
+	var start := hand.global_position + turn * Vector3(0.04, 0.09, -0.08)
+	shell.global_position = start
+	var side := turn * Vector3(randf_range(0.3, 0.5), 0.0, randf_range(0.0, 0.15))
+	var fly := shell.create_tween()
+	fly.tween_property(shell, "global_position", start + side * 0.5 + Vector3(0, 0.18, 0), 0.14)
+	fly.tween_property(shell, "global_position", start + side + Vector3(0, -0.9, 0), 0.3)
+	fly.parallel().tween_property(shell, "rotation", Vector3(8.0, 3.0, 6.0), 0.3)
+	fly.tween_callback(shell.queue_free)
+
+# gun ki nali duniya mein kahan hai (goli ki lakeer yahin se)
+func muzzle_point(fallback: Vector3) -> Vector3:
+	if not gun_node or not is_visible_in_tree(): return fallback
+	return hand.global_position + global_basis.orthonormalized() * (Vector3(0, 0.02, -0.05) + Weapons.muzzle(gun_name))
 
 func play(name: String) -> void:
 	if name != current:
 		current = name
 		anim.play(name, 0.2)
+
+# kadmon ki awaaz (3D, isliye disha pata chalti hai)
+var walked := 0.0
+var steps: AudioStreamPlayer3D
+
+func step_sound() -> void:
+	if not is_instance_valid(steps):
+		steps = AudioStreamPlayer3D.new()
+		steps.stream = preload("res://scripts/sfx.gd").get_sound("step")
+		steps.max_distance = 28.0
+		steps.unit_size = 4.0
+		add_child(steps)
+	steps.volume_db = -12.0 if crouching else -2.0
+	steps.pitch_scale = randf_range(0.85, 1.15)
+	steps.play()
 
 func _process(delta: float) -> void:
 	wear()
@@ -302,6 +398,16 @@ func _process(delta: float) -> void:
 	last = global_position
 	var now := minf(Vector2(d.x,d.z).length()/maxf(delta,0.001), 8.0)
 	speed = lerpf(speed, now, minf(1.0,delta*10.0))
+	if airborne: speed = 0.0
+	if Vector2(d.x, d.z).length() > 0.005:
+		var front := -global_basis.z
+		backward = Vector2(front.x, front.z).normalized().dot(Vector2(d.x, d.z).normalized()) < -0.35
+	if is_visible_in_tree() and absf(d.y) < 0.1 and d.length() < 1.0 and speed > 1.0 and now < 7.5:
+		walked += Vector2(d.x, d.z).length()
+		if walked > 1.5:
+			walked = 0.0
+			step_sound()
+	body_lean(delta)
 	pose(delta)
 	if busy > 0.0:
 		busy -= delta

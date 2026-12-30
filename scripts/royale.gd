@@ -31,7 +31,7 @@ func banner(text: String, size := 34) -> void:
 func _process(delta: float) -> void:
 	if game.menu.visible: return
 	if game.fire_held and game.gun > 0 and game.pref("control", "assist", true): assist(delta)
-	if not game.br or game.phase != "ground":
+	if not game.br or game.obr or game.phase != "ground":
 		if crate: clear()
 		wait = 30.0
 		kills = 0
@@ -112,7 +112,7 @@ func drop(at: Vector3) -> void:
 	banner("AIRDROP AA RAHA HAI", 28)
 
 func clear() -> void:
-	if is_instance_valid(crate): crate.queue_free()
+	crate.queue_free()
 	crate = null
 
 func collect() -> void:

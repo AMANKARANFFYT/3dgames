@@ -5,7 +5,9 @@ var game
 var police := false
 var home := Vector3.ZERO
 var goal := Vector3.ZERO
-var health := 100.0
+const MAX_HP := 200.0
+const MAX_EP := 200.0
+var health := MAX_HP
 var angry := false
 var down_time := 0.0
 var cooldown := 1.5
@@ -40,7 +42,7 @@ func _ready() -> void:
 func respawn() -> void:
 	position = home
 	goal = home
-	health = 100.0
+	health = MAX_HP
 	angry = false
 	body.busy = 0.0
 

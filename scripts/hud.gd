@@ -12,12 +12,18 @@ var run_button: TouchScreenButton
 var jump_button: TouchScreenButton
 var nade_button: TouchScreenButton
 var armor_label: Label
-const SLOT := Vector2(68, 54)
+const SLOT := Vector2(76, 60)
 var radar: Control
 var health_bar: ProgressBar
+var energy_bar: ProgressBar
 var ammo_label: Label
 var cross: Label
 var scoped := false
+var laid_out := -1
+var scope_sens := 1.0
+
+func look_scale() -> float:
+	return scope_sens if scoped else 1.0
 var crouching := false
 var medkits := 3
 var healing := 0.0
@@ -42,16 +48,16 @@ func _ready() -> void:
 	med_button.pressed.connect(use_medkit)
 	nade_button = touch_button(layer, "NADE", Vector2.ZERO)
 	nade_button.pressed.connect(throw_grenade)
-	place(punch_button, view + Vector2(-240, -222), 108)
-	place(jump_button, view + Vector2(-118, -202), 82)
-	place(sit_button, view + Vector2(-118, -106), 82)
-	place(run_button, view + Vector2(-220, -102), 82)
-	place(scope_button, view + Vector2(-118, -298), 82)
-	place(reload_button, view + Vector2(-312, -98), 76)
-	place(car_button, view + Vector2(-348, -202), 82)
-	place(siren_button, view + Vector2(-240, -222), 82)
-	place(med_button, Vector2(174, view.y - 92), 74)
-	place(nade_button, view + Vector2(-220, -298), 74)
+	place(punch_button, view + Vector2(-240, -240), 116)
+	place(jump_button, view + Vector2(-108, -205), 92)
+	place(sit_button, view + Vector2(-108, -100), 92)
+	place(run_button, view + Vector2(-215, -108), 92)
+	place(scope_button, view + Vector2(-108, -312), 92)
+	place(reload_button, view + Vector2(-325, -100), 84)
+	place(car_button, view + Vector2(-350, -212), 92)
+	place(siren_button, view + Vector2(-228, -228), 92)
+	place(med_button, Vector2(195, view.y - 100), 84)
+	place(nade_button, view + Vector2(-215, -330), 82)
 	add_child(preload("res://scripts/tactics.gd").new(self))
 	add_child(preload("res://scripts/royale.gd").new(self))
 	gun_button.modulate.a = 0.0
@@ -59,26 +65,37 @@ func _ready() -> void:
 
 	radar = Radar.new()
 	radar.game = self
-	radar.position = Vector2(14, 12)
-	radar.size = Vector2(138, 138)
+	radar.position = Vector2(18, 16)
+	radar.size = Vector2(150, 150)
 	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(radar)
-	hud.position = Vector2(14, 156)
+	hud.position = Vector2(18, 172)
 	health_bar = ProgressBar.new()
 	health_bar.show_percentage = false
-	health_bar.position = Vector2(view.x / 2 - 125, view.y - 24)
-	health_bar.size = Vector2(250, 14)
+	health_bar.max_value = MAX_HP
+	health_bar.position = Vector2(view.x / 2 - 150, view.y - 34)
+	health_bar.size = Vector2(300, 14)
 	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	health_bar.add_theme_stylebox_override("background", box(Color(0, 0, 0, 0.6), Color(1, 0.8, 0.4), 6))
 	health_bar.add_theme_stylebox_override("fill", box(Color.WHITE, Color.WHITE, 6))
 	layer.add_child(health_bar)
+	energy_bar = ProgressBar.new()  # EP: HP ke neeche peeli patti
+	energy_bar.show_percentage = false
+	energy_bar.max_value = MAX_EP
+	energy_bar.position = Vector2(0, 18)
+	energy_bar.size = Vector2(300, 8)
+	energy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	energy_bar.add_theme_font_size_override("font_size", 1)
+	energy_bar.add_theme_stylebox_override("background", box(Color(0, 0, 0, 0.6), Color(0, 0, 0, 0.6), 4))
+	energy_bar.add_theme_stylebox_override("fill", box(Color("ffd23a"), Color("ffd23a"), 4))
+	health_bar.add_child(energy_bar)
 	for i in GUNS.size():
-		slots.append(weapon_slot(layer, i, Vector2(view.x - 122 - (GUNS.size() - i) * 72, 12)))
-	ammo_label = hud_label(layer, Vector2(view.x - 340, 74), 20)
-	ammo_label.size = Vector2(222, 26)
+		slots.append(weapon_slot(layer, i, Vector2(view.x - 134 - (GUNS.size() - i) * 80, 14)))
+	ammo_label = hud_label(layer, Vector2(view.x - 516, 78), 22)
+	ammo_label.size = Vector2(370, 30)
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	armor_label = hud_label(layer, Vector2(view.x / 2 - 125, view.y - 46), 14)
-	armor_label.size = Vector2(250, 20)
+	armor_label = hud_label(layer, Vector2(view.x / 2 - 150, view.y - 56), 15)
+	armor_label.size = Vector2(300, 22)
 	armor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	armor_label.modulate = Color(0.7, 0.88, 1.0)
 	cross = hud_label(layer, view / 2 - Vector2(20, 26), 40)
@@ -95,33 +112,30 @@ func box(fill: Color, edge: Color, corner: int) -> StyleBoxFlat:
 	st.set_corner_radius_all(corner)
 	return st
 
-# naya glass button: patla chamakta kinara; khaas button rangeen
-const ACCENT := {"PUNCH": [Color("ff6a2b"), Color("c81845")], "FIRE": [Color("ff6a2b"), Color("c81845")], "DEEWAR": [Color("27a8ff"), Color("0c4f8a")], "RACE": [Color("22d394"), Color("0a7d5c")], "NITRO": [Color("45bdff"), Color("4f46e5")], "BRAKE": [Color("ff5c5c"), Color("991b1b")]}
+# gol, halka kaala button aur patla safed kinara
+const ACCENT := {"RACE": Color("2fe0a0"), "NITRO": Color("4fc3ff"), "BRAKE": Color("ff6b6b")}
 
 func disc(d: int, name := "") -> ImageTexture:
 	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
-	var half := d / 2.0
+	var main := name == "PUNCH"  # fire button bada aur saaf kinara
+	var rim := 4.0 if main else 2.8
+	var ring: Color = ACCENT.get(name, Color.WHITE)
+	ring.a = 0.8 if ACCENT.has(name) else (0.65 if main else 0.28)
 	for y in d:
 		for x in d:
-			var p := Vector2(x + 0.5 - half, y + 0.5 - half)
-			var edge := d * 0.47 - p.length()  # Free Fire smooth circular glass button
-			if edge <= 0.0: continue
-			var down := float(y) / d
-			var color := Color(0.07, 0.09, 0.14, 0.54).lerp(Color(0.01, 0.02, 0.05, 0.68), down)
-			if ACCENT.has(name):
-				color = (ACCENT[name][0] as Color).lerp(ACCENT[name][1], clampf(down * 1.15, 0.0, 1.0))
-				color.a = 0.86 if name in ["PUNCH", "FIRE"] else 0.72
-			var shine := Vector2((x - d * 0.5) / (d * 0.34), (y - d * 0.22) / (d * 0.18)).length()
-			if shine < 1.0: color = color.lerp(Color(1, 1, 1, color.a), (1.0 - shine) * 0.22)
-			var rim := maxf(1.8, d * 0.03)
-			if edge < rim:
-				if name in ["BAG", "MEDKIT"]: color = Color("ffd45a")
-				elif name == "DEEWAR": color = Color("7ce8ff")
-				elif name in ["PUNCH", "FIRE"]: color = Color("ffe082")
-				else: color = Color(1.0, 1.0, 1.0, 0.78)
-			elif edge < rim + 1.2:
-				color = Color(0.0, 0.0, 0.0, 0.5)
-			color.a *= clampf(edge, 0.0, 1.0)
+			var from := Vector2(x + 0.5 - d / 2.0, y + 0.5 - d / 2.0).length()
+			var edge := d / 2.0 - 1.0 - from
+			if edge <= -1.0: continue
+			# premium: sone ka rim, gehra sheesha, upar halki chamak
+			var t := float(y) / d
+			var gold := Color(1.0, 0.95, 0.68).lerp(Color(0.80, 0.50, 0.07), t)
+			var color := Color(0.10, 0.08, 0.14, 0.62).lerp(Color(0.02, 0.02, 0.04, 0.55), t)
+			if t < 0.34: color = color.lerp(Color(1, 1, 1, color.a), 0.09)
+			if edge < rim: color = gold
+			elif edge < rim + 1.5: color = Color(0.12, 0.07, 0.0, 0.8)
+			elif ACCENT.has(name) and edge < rim + 3.5: color = ring
+			elif main and absf(edge - d * 0.11) < 1.0: color = Color(gold, 0.45)
+			color.a *= clampf(edge + 1.0, 0.0, 1.0)
 			img.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(img)
 
@@ -138,15 +152,14 @@ func place(button: TouchScreenButton, pos: Vector2, d: int) -> void:
 	if moved.x >= 0.0: button.position = moved
 	button.texture_normal = disc(d, label.text)
 	button.modulate = Color.WHITE
-	label.size = Vector2(d, d * 0.83)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	label.add_theme_font_size_override("font_size", 11)
-	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	label.hide()
 	var icon := Icon.new()
 	icon.label = label
 	icon.size = Vector2(d, d)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(icon)
+	if label.text == "NADE": icon.count = func(): return grenades
+	if label.text == "MEDKIT": icon.count = func(): return medkits
 	if button == punch_button:
 		var ring: Control = preload("res://scripts/cooldown.gd").new(self)
 		ring.size = Vector2(d, d)
@@ -158,41 +171,86 @@ func place(button: TouchScreenButton, pos: Vector2, d: int) -> void:
 func blank(size: Vector2i) -> ImageTexture:
 	return ImageTexture.create_from_image(Image.create(size.x, size.y, false, Image.FORMAT_RGBA8))
 
+const BIG := Vector2(150, 66)
+const SMALL := Vector2(62, 46)
+const WHITEN := "shader_type canvas_item;\nuniform vec4 tint : source_color = vec4(0.0);\nvoid fragment() {\n\tvec4 c = texture(TEXTURE, UV);\n\tfloat l = dot(c.rgb, vec3(0.299, 0.587, 0.114));\n\tCOLOR = vec4(mix(vec3(0.62 + l * 0.55), tint.rgb, tint.a), c.a);\n}"
+
+func skin_color() -> Color:
+	var skins: Array = preload("res://scripts/style_screen.gd").SKINS
+	var pick: int = int(call("pref", "skin", "gun", 0)) if has_method("pref") else 0
+	return Color(skins[pick % skins.size()][1])
+
 func weapon_slot(layer: CanvasLayer, index: int, pos: Vector2) -> Dictionary:
 	var button := TouchScreenButton.new()
 	button.position = pos
-	button.texture_normal = blank(Vector2i(SLOT))  # touch poore button par
+	button.texture_normal = blank(Vector2i(SMALL))  # touch poore card par
 	layer.add_child(button)
 	var panel := Panel.new()
-	panel.size = SLOT
+	panel.size = SMALL
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(panel)
-	var art := Control.new()
-	art.size = panel.size
+	var art: Control
+	if index == 0:
+		var fist := TextureRect.new()
+		fist.texture = Icon.hud("punch")
+		fist.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fist.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art = fist
+	else:
+		art = preload("res://scripts/gun_icon.gd").new(GUNS[index][0], Color.WHITE, SMALL)
+		var shader := Shader.new()
+		shader.code = WHITEN
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		var tint := skin_color()
+		tint.a = 0.0 if tint.get_luminance() > 0.95 else 0.35
+		mat.set_shader_parameter("tint", tint)
+		art.material = mat
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(art)
-	art.draw.connect(func(): draw_gun(art, index))
-	if index > 0:
-		var skins: Array = preload("res://scripts/style_screen.gd").SKINS
-		var pick: int = int(call("pref", "skin", "gun", 0)) if has_method("pref") else 0
-		art.add_child(preload("res://scripts/gun_icon.gd").new(GUNS[index][0], Color(skins[pick % skins.size()][1]), Vector2(SLOT.x - 8, 38)))
-	var name_label := hud_label(panel, Vector2(0, 36), 10)
-	name_label.text = GUNS[index][0].to_upper()
-	name_label.size = Vector2(SLOT.x, 16)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var count := hud_label(panel, Vector2(8, 1), 24)
+	var hint := hud_label(panel, Vector2(8, 29), 11)
 	button.pressed.connect(func():
-		if not menu.visible and not driving and dead_time <= 0.0: set_gun(index))
-	return {"button": button, "panel": panel}
+		if menu.visible or driving or dead_time > 0.0: return
+		if index == gun: start_reload()  # chuni hui gun dabao = reload
+		else: set_gun(index))
+	return {"button": button, "panel": panel, "art": art, "count": count, "hint": hint}
 
-func draw_gun(art: Control, index: int) -> void:
-	var tex := Icon.texture(["haath", "pistol", "rifle", "shotgun", "sniper"][index], 128)
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	art.draw_rect(Rect2(8, 1, SLOT.x - 16, 2), Color("ffd45a"))
-	if index > 0: return
-	art.draw_texture_rect(tex, Rect2(Vector2(17, 3), Vector2(42, 42)), false, Color(0, 0, 0, 0.7))
-	var pick: int = int(call("pref", "skin", "gun", 0)) if has_method("pref") else 0
-	var skins: Array = preload("res://scripts/style_screen.gd").SKINS
-	art.draw_texture_rect(tex, Rect2(Vector2(17, 1), Vector2(42, 42)), false, Color(skins[pick % skins.size()][1]))
+# chuni hui gun ka card bada, baaki chhote
+func layout_slots() -> void:
+	var x := get_viewport().get_visible_rect().size.x - 130.0 - BIG.x - (slots.size() - 1) * (SMALL.x + 4.0)
+	for i in slots.size():
+		var slot: Dictionary = slots[i]
+		var on: bool = i == gun
+		var box_size: Vector2 = BIG if on else SMALL
+		slot.button.position = Vector2(x, 8)
+		slot.button.texture_normal = blank(Vector2i(box_size))
+		slot.panel.size = box_size
+		slot.art.position = Vector2(56, 10) if on else Vector2(6, 4)
+		slot.art.size = Vector2(90, 54) if on else Vector2(50, 30)
+		if i == 0:
+			slot.art.position = Vector2(94, 12) if on else Vector2(17, 9)
+			slot.art.size = Vector2(42, 42) if on else Vector2(28, 28)
+		slot.art.modulate.a = 1.0 if on else 0.75
+		slot.count.visible = i > 0
+		slot.count.position = Vector2(8, 1) if on else Vector2(4, 29)
+		slot.count.add_theme_font_size_override("font_size", 21 if on else 11)
+		slot.hint.visible = on
+		slot.panel.add_theme_stylebox_override("panel", box(Color(0.02, 0.03, 0.05, 0.66), Color(1, 0.82, 0.3, 0.95), 6) if on else box(Color(0.02, 0.03, 0.05, 0.40), Color(1, 1, 1, 0.18), 6))
+		x += box_size.x + 4.0
+
+func update_slots() -> void:
+	for i in slots.size():
+		var slot: Dictionary = slots[i]
+		if i == 0:
+			slot.hint.text = "HAATH"
+			continue
+		var on: bool = i == gun
+		slot.count.text = "%d/%d" % [ammo[i], reserve[i]]
+		slot.count.modulate = Color(1, 0.4, 0.35) if ammo[i] <= 0 else Color.WHITE
+		if on:
+			slot.hint.position = Vector2(8, 46)
+			slot.hint.text = "RELOAD..." if reload_time > 0.0 else GUNS[i][0].to_upper()
 
 func set_gun(index: int) -> void:
 	super.set_gun(index)
@@ -204,7 +262,7 @@ func set_crouch(on: bool) -> void:
 	sit_button.get_child(0).text = "KHADE" if crouching else "SIT"
 
 func use_medkit() -> void:
-	if menu.visible or medkits <= 0 or healing > 0.0 or health >= 100.0 or dead_time > 0.0: return
+	if menu.visible or medkits <= 0 or healing > 0.0 or health >= MAX_HP or dead_time > 0.0: return
 	healing = 2.0
 
 func revive() -> void:
@@ -268,24 +326,20 @@ func _physics_process(delta: float) -> void:
 	if crouching: running = false
 	super._physics_process(delta)
 	var playing := not menu.visible
-	var phase_now := str(get("phase")) if get("phase") != null else ""
-	var flying := get("br") == true and (phase_now == "plane" or phase_now == "fall")
-	var match_over := get("br") == true and phase_now == "over"
-	var on_ground := playing and not flying and not match_over
-	var armed := on_ground and driving == null and dead_time <= 0.0
+	var armed := playing and driving == null and dead_time <= 0.0
 	gun_button.visible = false
-	punch_button.visible = on_ground and driving == null
-	jump_button.visible = on_ground
-	run_button.visible = on_ground
-	sit_button.visible = on_ground and driving == null
+	punch_button.visible = playing and driving == null
+	jump_button.visible = playing
+	run_button.visible = playing
+	sit_button.visible = playing and driving == null
 	scope_button.visible = armed and gun > 0
 	reload_button.visible = armed and gun > 0
-	med_button.visible = on_ground and offline()
-	radar.visible = playing and not match_over
-	health_bar.visible = on_ground
+	med_button.visible = playing and offline()
+	radar.visible = playing
+	health_bar.visible = playing
 	cross.visible = armed and scoped
 	nade_button.visible = armed and grenades > 0
-	armor_label.visible = on_ground and offline() and (helmet > 0.0 or vest > 0.0)
+	armor_label.visible = playing and offline() and (helmet > 0.0 or vest > 0.0)
 	var worn := []
 	if helmet > 0.0: worn.append("HELMET %d%%" % ceili(helmet))
 	if vest > 0.0: worn.append("VEST %d%%" % ceili(vest))
@@ -293,24 +347,21 @@ func _physics_process(delta: float) -> void:
 	avatar.set_armor(helmet > 0.0, vest > 0.0, get("br") == true)
 	if scoped and find_target(): cross.modulate = Color(1, 0.25, 0.2)
 	else: cross.modulate = Color.WHITE
-	for i in slots.size():
-		slots[i].button.visible = armed
-		if slots[i].get("on") != (i == gun):
-			slots[i].on = i == gun
-			slots[i].panel.add_theme_stylebox_override("panel", box(Color(0.18, 0.14, 0.05, 0.82), Color(1, 0.85, 0.35), 4) if i == gun else box(Color(0.02, 0.04, 0.08, 0.62), Color(1, 1, 1, 0.32), 4))
-	ammo_label.visible = armed and gun > 0
-	if gun > 0:
-		ammo_label.text = "RELOAD..." if reload_time > 0.0 else "%d / %d" % [ammo[gun], reserve[gun]]
+	for slot in slots: slot.button.visible = armed
+	if laid_out != gun:
+		laid_out = gun
+		layout_slots()
+	update_slots()
+	ammo_label.visible = false
 	if healing > 0.0 and playing:
 		healing -= delta
 		if healing <= 0.0 and dead_time <= 0.0:
 			medkits -= 1
-			health = minf(100.0, health + 60.0)
-	if med_button.get_child_count() > 1: med_button.get_child(1).modulate.a = 1.0 if medkits > 0 else 0.3
+			health = minf(MAX_HP, health + 120.0)
+	med_button.get_child(1).modulate.a = 1.0 if medkits > 0 else 0.3
 	health_bar.value = health
-	health_bar.modulate = Color(0.96, 0.98, 1.0) if health > 35.0 else Color(1.0, 0.28, 0.26)
-	var info := "MEDKIT %d%s\nGRENADE %d" % [medkits, "  lag raha hai..." if healing > 0.0 else "", grenades]
-	if not offline() or not on_ground: info = ""
-	if wanted > 0 and on_ground: info += "\nWANTED " + "★".repeat(wanted)
+	energy_bar.value = energy
+	health_bar.self_modulate = Color(0.45, 1, 0.55) if health > 70.0 else Color(1, 0.35, 0.3)
+	var info := "Medkit lag raha hai..." if healing > 0.0 else ""  # ginti ab button par hai
+	if wanted > 0: info += "\nWANTED " + "★".repeat(wanted)
 	hud.text = info
-	hud.visible = on_ground and info != "" 

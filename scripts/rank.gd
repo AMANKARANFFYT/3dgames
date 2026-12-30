@@ -1,7 +1,14 @@
 extends RefCounted
 # BR Ranked: points jagah aur kill se milte hain, haarne par ghat-te bhi hain
-const TIERS := [[0, "KANSA", "d98a4e", 0], [300, "CHANDI", "cfd8ea", 10], [800, "SONA", "ffc83d", 20],
-	[1600, "HEERA", "35e0d6", 30], [3000, "USTAD", "ff4b3e", 40]]
+const TIERS := [[0, "BRONZE", "38c8ff", 0], [300, "SILVER", "3df09a", 10], [800, "GOLD", "ffc83d", 20],
+	[1600, "DIAMOND", "b57cff", 30], [3000, "MYTHIC GRANDMASTER", "ff7a2f", 40]]
+
+# Naam ke saath division I, II, III (sabse upar wale rank mein division nahi)
+static func full(points: int) -> String:
+	var i := TIERS.find(tier(points))
+	if i == TIERS.size() - 1: return TIERS[i][1]
+	var step: float = (TIERS[i + 1][0] - TIERS[i][0]) / 3.0
+	return "%s %s" % [TIERS[i][1], ["I", "II", "III"][clampi(int((points - TIERS[i][0]) / step), 0, 2)]]
 
 static func tier(points: int) -> Array:
 	var found: Array = TIERS[0]

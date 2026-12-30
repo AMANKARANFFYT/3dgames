@@ -14,8 +14,8 @@ func _init(g) -> void:
 func _ready() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var layer: Node = game.punch_button.get_parent()
-	for item in [["DEEWAR", view + Vector2(-312, -298), 74, wall], ["NISHAN", view + Vector2(-400, -190), 66, ping], ["BOLO", Vector2(256, view.y - 88), 66, chat],
-			["LETE", view + Vector2(-324, -202), 70, lie], ["BAG", Vector2(174, view.y - 170), 66, open_bag]]:
+	for item in [["DEEWAR", view + Vector2(-325, -330), 82, wall], ["NISHAN", Vector2(240, 84), 56, ping], ["BOLO", Vector2(180, 84), 56, chat],
+			["LETE", view + Vector2(-440, -190), 72, lie], ["BAG", Vector2(375, view.y - 96), 72, open_bag]]:
 		var b: TouchScreenButton = game.touch_button(layer, item[0], Vector2.ZERO)
 		game.place(b, item[1], item[2])
 		b.pressed.connect(item[3])
@@ -24,16 +24,13 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	cool = maxf(0.0, cool - delta)
-	var in_br_air_or_end: bool = game.get("br") == true and game.get("phase") != "ground"
-	var on: bool = game.punch_button.visible and not game.menu.visible and not game.driving and not in_br_air_or_end
+	var on: bool = game.punch_button.visible and not game.menu.visible and not game.driving
 	for key in buttons:
 		buttons[key].visible = on
 	buttons["DEEWAR"].modulate.a = 0.35 if cool > 0.0 else 1.0
 	if not on and talk: close_chat()
 	if not on and bag: close_bag()
 	if prone and (not game.crouching or not on or game.dead_time > 0.0): stand()
-
-var base_y := 0.0
 
 func lie() -> void:
 	if prone:
@@ -43,20 +40,18 @@ func lie() -> void:
 	game.set_crouch(true)
 	if not game.crouching: return
 	prone = true
-	base_y = game.avatar.position.y
 	game.avatar.crouching = false
 	game.avatar.rotation.x = -PI / 2.0
-	game.avatar.position.y = base_y + 0.2
+	game.avatar.position.y += 0.2
 
 func stand() -> void:
-	if not prone: return
 	prone = false
 	game.avatar.rotation.x = 0.0
-	game.avatar.position.y = base_y
+	game.avatar.position.y -= 0.2
 	game.avatar.crouching = game.crouching
 
 func close_bag() -> void:
-	if is_instance_valid(bag): bag.queue_free()
+	bag.queue_free()
 	bag = null
 
 func open_bag() -> void:
@@ -142,7 +137,7 @@ func ping() -> void:
 		if is_instance_valid(mark): mark.queue_free())
 
 func close_chat() -> void:
-	if is_instance_valid(talk): talk.queue_free()
+	talk.queue_free()
 	talk = null
 
 func chat() -> void:
@@ -150,7 +145,7 @@ func chat() -> void:
 		close_chat()
 		return
 	talk = VBoxContainer.new()
-	talk.position = Vector2(285, get_viewport().get_visible_rect().size.y - 330)
+	talk.position = Vector2(310, 130)
 	game.punch_button.get_parent().add_child(talk)
 	for line in ["Dushman dikha!", "Mere paas aao", "Madad karo", "Yahan loot hai"]:
 		var b := Button.new()

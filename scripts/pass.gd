@@ -3,8 +3,8 @@ extends CanvasLayer
 const GOLD := Color(1.0, 0.8, 0.35)
 const PER_LEVEL := 20
 const LEVELS := 20
-const PREMIUM_PRICE := 3000  # sirf game ke andar ke ₹, asli paisa nahi
-# inaam: ["cash", ₹] / ["chute", rang, naam] / ["title", naam]
+const PREMIUM_PRICE := 3000  # sirf game ke andar ke Coins, asli paisa nahi
+# inaam: ["cash", Coins] / ["chute", rang, naam] / ["title", naam]
 const FREE := {1: ["cash", 100], 3: ["cash", 150], 5: ["chute", "2f9bff", "Neela"], 7: ["cash", 200], 9: ["cash", 250], 10: ["title", "Yoddha"],
 	12: ["cash", 300], 14: ["chute", "2fc46b", "Hara"], 16: ["cash", 400], 18: ["cash", 500], 20: ["title", "Sher"]}
 const PREMIUM := [["cash", 300], ["chute", "ffc83d", "Sunehra"], ["cash", 300], ["title", "Toofan"], ["cash", 400], ["chute", "8b4dff", "Jamuni"],
@@ -82,13 +82,14 @@ func draw_page() -> void:
 	sheet.size = Vector2(920, 510)
 	page.add_child(sheet)
 	words("TOOFAN PASS", Vector2(0, 4), 32, Color("b6ff3c"))
-	for item in [["pass", "INAAM", 232], ["mission", "MISSION", 386], ["album", "BADGE ALBUM", 540]]:
+	for item in [["pass", "INAAM", 232], ["mission", "MISSION", 386], ["album", "BADGE ALBUM", 540], ["topup", "TOP-UP", 694]]:
 		var key: String = item[0]
 		var b := button(item[1], Vector2(item[2], 2), Vector2(144, 46), Color(0.5, 0.33, 0.02) if tab == key else Color(0.05, 0.09, 0.17))
 		b.pressed.connect(func(): go(key, first))
 	button("✕", Vector2(862, 0), Vector2(58, 48), Color(0.45, 0.08, 0.1)).pressed.connect(shut)
 	if tab == "pass": draw_pass()
 	elif tab == "mission": draw_missions()
+	elif tab == "topup": draw_topup()
 	else: draw_album()
 
 func go(to: String, start: int) -> void:
@@ -115,7 +116,7 @@ func draw_pass() -> void:
 	if premium:
 		words("✓ PREMIUM CHALU", Vector2(690, 67), 17, Color(0.55, 1.0, 0.65))
 	else:
-		var buy := button("PREMIUM KHOLO  ₹%d" % PREMIUM_PRICE, Vector2(660, 58), Vector2(260, 44), Color(0.85, 0.5, 0.02))
+		var buy := button("PREMIUM KHOLO  %d Coins" % PREMIUM_PRICE, Vector2(660, 58), Vector2(260, 44), Color(0.85, 0.5, 0.02))
 		buy.pressed.connect(unlock)
 		icon(sheet, "crown", Vector2(608, 54), 50)
 	words("FREE", Vector2(0, 176), 16, Color(0.7, 0.85, 1.0))
@@ -143,7 +144,7 @@ func card_for(reward: Array, id: String, reached: bool, open: bool, pos: Vector2
 	var kind: String = reward[0]
 	var art := "coins" if kind == "cash" else ("crown" if kind == "title" else "chute_" + str(reward[1]))
 	icon(sheet, art, pos + Vector2(43, 4), 68, Color.WHITE if reached else Color(0.75, 0.75, 0.8))
-	var label: String = "₹%d" % reward[1] if kind == "cash" else ("%s parachute" % reward[2] if kind == "chute" else "Khitab: " + str(reward[1]))
+	var label: String = "%d Coins" % reward[1] if kind == "cash" else ("%s parachute" % reward[2] if kind == "chute" else "Khitab: " + str(reward[1]))
 	var l := words(label, pos + Vector2(0, 72), 14, GOLD if kind == "cash" else Color.WHITE)
 	l.size = Vector2(154, 20)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -171,7 +172,7 @@ func claim(reward: Array, id: String) -> void:
 	game.keep("pass", id, true)
 	if reward[0] == "cash":
 		game.reward_br(reward[1])
-		game.cash_chip.text = "₹ %d" % game.cash
+		game.cash_chip.text = "%d Coins" % game.cash
 	else:
 		game.keep("pass", "chute" if reward[0] == "chute" else "title", reward[1])
 	draw_page.call_deferred()
@@ -179,55 +180,138 @@ func claim(reward: Array, id: String) -> void:
 func unlock() -> void:
 	if game.pref("pass", "premium", false): return
 	if game.cash < PREMIUM_PRICE:
-		note = "Abhi ₹%d hain, ₹%d chahiye. Match jeeto!" % [game.cash, PREMIUM_PRICE]
+		note = "Abhi %d Coins hain, %d Coins chahiye. Match jeeto!" % [game.cash, PREMIUM_PRICE]
 	else:
 		game.cash -= PREMIUM_PRICE
 		game.keep("game", "cash", game.cash)
-		game.cash_chip.text = "₹ %d" % game.cash
+		game.cash_chip.text = "%d Coins" % game.cash
 		game.keep("pass", "premium", true)
 		note = "Premium Pass khul gaya!"
 	draw_page.call_deferred()
 
 # ---------- mission ----------
-func draw_missions() -> void:
-	Events.new_day(game)
-	words("AAJ KE MISSION", Vector2(0, 60), 18, GOLD)
-	for i in Events.TASKS.size():
-		var t: Array = Events.TASKS[i]
-		mission_row(Vector2(0, 90 + i * 80), t[1], Events.progress(game, t[0]), t[2], "+15 badge  ₹%d" % t[3], game.pref("event", t[0] + "_got", false), func():
-			game.keep("event", t[0] + "_got", true)
-			earn(game, 15)
-			game.reward_br(t[3])
-			game.cash_chip.text = "₹ %d" % game.cash
-			draw_page.call_deferred())
-	words("SEASON MISSION", Vector2(466, 60), 18, GOLD)
-	for i in SEASON.size():
-		var m: Array = SEASON[i]
-		mission_row(Vector2(466, 90 + i * 80), m[1], stat(m[2]), m[3], "+%d badge" % m[4], game.pref("pass", m[0], false), func():
-			game.keep("pass", m[0], true)
-			earn(game, m[4])
-			draw_page.call_deferred())
-	icon(sheet, "chest", Vector2(120, 340), 130)
-	words("Mission poore karo,\nPass level badhao!", Vector2(100, 468), 14, Color(0.75, 0.82, 0.95))
+# hafte ke mission: [naam, stat, ginti, coins, badge, sirf premium]
+const WEEK := [["3 Battle Royale match khelo", "matches", 3, 100, 20, false], ["5 kill karo", "kills", 5, 150, 30, false],
+	["1 match jeeto", "wins", 1, 150, 30, false], ["2 din login inaam lo", "logins", 2, 100, 20, false],
+	["10 match khelo", "matches", 10, 400, 60, true], ["25 kill karo", "kills", 25, 600, 80, true]]
 
-func mission_row(pos: Vector2, text: String, have: int, need: int, prize: String, got: bool, action: Callable) -> void:
-	box(pos, Vector2(454, 72), Color(0.05, 0.09, 0.17))
-	icon(sheet, "token", pos + Vector2(8, 10), 52)
-	words(text, pos + Vector2(70, 6), 16, Color.WHITE)
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.position = pos + Vector2(70, 36)
-	bar.size = Vector2(190, 9)
-	bar.max_value = need
-	bar.value = mini(have, need)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("fill", game.box(GOLD, GOLD, 4))
-	sheet.add_child(bar)
-	words("%d/%d" % [mini(have, need), need], pos + Vector2(270, 30), 13, Color.WHITE)
-	words(prize, pos + Vector2(70, 47), 13, Color(0.55, 1.0, 0.65))
-	var take := button("✓" if got else "CLAIM", pos + Vector2(340, 16), Vector2(102, 40), Color(0.85, 0.5, 0.02))
-	take.disabled = got or have < need
-	take.pressed.connect(action)
+static func diamonds(g) -> int:
+	return int(g.pref("pass", "diamonds", 0))
+
+func week_progress(key: String) -> int:
+	var week := int((Time.get_unix_time_from_system() / 86400.0 + 3.0) / 7.0)
+	if int(game.pref("pass", "week", 0)) != week:
+		game.keep("pass", "week", week)
+		for k in ["matches", "kills", "wins", "logins"]: game.keep("pass", "base_" + k, stat(k))
+		for i in WEEK.size(): game.keep("pass", "w%d" % i, false)
+	return maxi(0, stat(key) - int(game.pref("pass", "base_" + key, 0)))
+
+func picture(name: String, pos: Vector2, side: float) -> void:
+	var t: TextureRect = icon(sheet, "token", pos, side)
+	t.texture = load("res://assets/ui/%s.png" % name)
+
+# ---------- diamond top-up ----------
+const PACKS := [100, 300, 500, 1000]
+
+# [key, naam, din, turant diamond, roz diamond, rang]
+const CARDS := [["weekly", "WEEKLY MEMBERSHIP", 7, 100, 20, "1d3f7a"], ["monthly", "MONTHLY MEMBERSHIP", 30, 500, 40, "5a2a80"]]
+
+func day_number() -> int:
+	return int(Time.get_unix_time_from_datetime_dict(Time.get_datetime_dict_from_system()) / 86400.0)
+
+# sirf Play se payment pakka hone ke baad bulao
+func activate(i: int) -> void:
+	var c: Array = CARDS[i]
+	var until := maxi(int(game.pref("pass", c[0] + "_until", 0)), day_number()) + int(c[2])
+	game.keep("pass", c[0] + "_until", until)
+	game.keep("pass", "diamonds", diamonds(game) + c[3])
+
+func draw_topup() -> void:
+	words("DIAMOND TOP-UP", Vector2(0, 64), 24, GOLD)
+	picture("gem", Vector2(760, 60), 34)
+	words("%d" % diamonds(game), Vector2(802, 64), 22, Color("e3aaff"))
+	var day := day_number()
+	for i in CARDS.size():
+		var c: Array = CARDS[i]
+		var x := 0.0 + i * 466.0
+		var left := int(game.pref("pass", c[0] + "_until", 0)) - day
+		box(Vector2(x, 102), Vector2(454, 164), Color(c[5]))
+		words(c[1], Vector2(x + 20, 112), 22, GOLD)
+		picture("gem", Vector2(x + 20, 154), 64)
+		words("Turant %d + roz %d\n%d din, kul %d Diamond" % [c[3], c[4], c[2], c[3] + c[2] * c[4]], Vector2(x + 100, 156), 17, Color.WHITE)
+		if left > 0:
+			var done: bool = int(game.pref("pass", c[0] + "_claim", 0)) == day
+			words("%d din baaki" % left, Vector2(x + 20, 230), 16, Color.WHITE)
+			var claim := button("AAJ MIL GAYA" if done else "ROZ KA %d LO" % c[4], Vector2(x + 250, 218), Vector2(188, 40), Color(0.05, 0.4, 0.2))
+			claim.disabled = done
+			claim.pressed.connect(func():
+				game.keep("pass", c[0] + "_claim", day)
+				game.keep("pass", "diamonds", diamonds(game) + c[4])
+				draw_page.call_deferred())
+		else:
+			button("KHAREEDO", Vector2(x + 250, 218), Vector2(188, 40), Color(0.85, 0.55, 0.02)).pressed.connect(buy_pack.bind(c[3]))
+	for i in PACKS.size():
+		var x := 0.0 + i * 233.0
+		box(Vector2(x, 278), Vector2(221, 180), Color("2a1650"))
+		var side := 46.0 + i * 10.0
+		picture("gem", Vector2(x + 110 - side / 2.0, 326 - side / 2.0), side)
+		words("%d Diamond" % PACKS[i], Vector2(x + 50, 370), 19, Color.WHITE)
+		button("KHAREEDO", Vector2(x + 30, 406), Vector2(160, 40), Color(0.85, 0.55, 0.02)).pressed.connect(buy_pack.bind(PACKS[i]))
+	words(note if note != "" else "Diamond sirf top-up aur membership se milte hain", Vector2(230, 474), 15, Color.WHITE)
+
+# Play Billing yahin judega. Payment pakka hone se pehle diamond kabhi mat do.
+func buy_pack(_amount: int) -> void:
+	note = "Top-up abhi chalu nahi hua, jaldi aa raha hai"
+	draw_page.call_deferred()
+
+func draw_missions() -> void:
+	var premium: bool = game.pref("pass", "premium", false)
+	box(Vector2(0, 62), Vector2(280, 444), Color("2a1650"))
+	words("HAFTA MISSION", Vector2(20, 72), 26, GOLD)
+	icon(sheet, "crown", Vector2(80, 112), 120)
+	icon(sheet, "chest", Vector2(70, 222), 140)
+	picture("coin", Vector2(18, 372), 30)
+	words("Coins: %d" % game.cash, Vector2(52, 376), 18, GOLD)
+	picture("gem", Vector2(18, 405), 30)
+	words("Diamond: %d" % diamonds(game), Vector2(52, 408), 18, Color("8fe9ff"))
+	if premium:
+		words("✓ PREMIUM CHALU", Vector2(20, 462), 18, Color(0.55, 1.0, 0.65))
+	else:
+		button("UNLOCK  100 Diamond", Vector2(16, 450), Vector2(248, 46), Color(0.85, 0.55, 0.02)).pressed.connect(func():
+			if diamonds(game) < 100:
+				go("topup", 1)
+				return
+			game.keep("pass", "diamonds", diamonds(game) - 100)
+			game.keep("pass", "premium", true)
+			draw_page.call_deferred())
+	for i in WEEK.size():
+		var t: Array = WEEK[i]
+		var y := 62.0 + i * 75.0
+		var have := mini(week_progress(t[1]), t[2])
+		var got: bool = game.pref("pass", "w%d" % i, false)
+		var locked: bool = t[5] and not premium
+		box(Vector2(292, y), Vector2(628, 69), Color("4a2a08") if t[5] else Color("17213d"))
+		words(t[0], Vector2(308, y + 10), 18, Color.WHITE)
+		words("PREMIUM" if t[5] else "FREE", Vector2(308, y + 40), 13, GOLD if t[5] else Color("8fb4ff"))
+		picture("coin", Vector2(604, y + 17), 36)
+		words("%d" % t[3], Vector2(644, y + 23), 16, GOLD)
+		icon(sheet, "token", Vector2(692, y + 15), 38)
+		words("+%d" % t[4], Vector2(732, y + 23), 16, GOLD)
+		words("%d/%d" % [have, t[2]], Vector2(832, y + 5), 14, Color.WHITE)
+		var label := "MIL GAYA" if got else ("LOCK" if locked else ("LE LO" if have >= t[2] else "GO"))
+		var b := button(label, Vector2(794, y + 27), Vector2(114, 36), Color(0.05, 0.4, 0.2) if label == "LE LO" else Color(0.5, 0.33, 0.02))
+		b.disabled = got or locked
+		b.pressed.connect(func():
+			if have < t[2]:
+				var g = game
+				shut()
+				g.start_br()
+				return
+			game.keep("pass", "w%d" % i, true)
+			game.reward_br(t[3])
+			game.cash_chip.text = "%d Coins" % game.cash
+			earn(game, t[4])
+			draw_page.call_deferred())
 
 # ---------- album ----------
 func draw_album() -> void:

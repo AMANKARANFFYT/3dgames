@@ -1,8 +1,12 @@
 extends "res://scripts/places.gd"
 # Battle-royale jaisi lobby: showroom stage, character + gaadi, maps, room, settings, START
+const SettingsScreen = preload("res://scripts/settings_screen.gd")
 const UiSkin = preload("res://scripts/skin.gd")
 const LobbyFx = preload("res://scripts/lobby_fx.gd")
 const ModeScreen = preload("res://scripts/mode_screen.gd")
+const Rank = preload("res://scripts/rank.gd")
+const Badge = preload("res://scripts/rank_badge.gd")
+const Recruit = preload("res://scripts/recruit.gd")
 var mode := "br"
 var cs := false  # Clash Squad chal raha hai
 var mode_card: Button
@@ -13,7 +17,7 @@ const BigMap = preload("res://scripts/bigmap.gd")
 const Voice = preload("res://scripts/voice.gd")
 const Login = preload("res://scripts/login.gd")
 const GOLD := Color(1.0, 0.8, 0.35)
-const NAVY := Color(0.03, 0.05, 0.10, 0.82)
+const NAVY := Color(0.04, 0.07, 0.13, 0.9)
 const BLUE := Color(0.06, 0.3, 0.55, 0.96)
 const STAGE := Vector3(0, 300, 0)
 const RIDES := ["bike", "scooter", "sports", "car", "jeep", "auto", "police", "police_bike", "ambulance", "bus", "truck"]
@@ -31,6 +35,7 @@ var open_panel := ""
 var start_area: Control
 var start_button: Button
 var name_tag: Label
+var rank_sign: TextureRect
 var cash_chip: Label
 var love_chip: Label
 var level_label: Label
@@ -47,6 +52,8 @@ var big_map: Control
 var map_wait := 0.0
 var line_wait := 4.0
 var police_line: AudioStreamPlayer
+var music: AudioStreamPlayer
+var muted := {}  # report kiye gaye khiladiyon ki awaaz band
 var cam_at := Vector3.ZERO
 var cam_to := Vector3.ZERO
 var cam_set := false
@@ -71,6 +78,8 @@ var sound_button: TouchScreenButton
 
 var hud_alpha := 1.0
 
+const IdCard := preload("res://scripts/id_card.gd")
+
 func pref(section: String, key: String, fallback) -> Variant:
 	var saved := ConfigFile.new()
 	saved.load("user://settings.cfg")
@@ -89,6 +98,7 @@ func _ready() -> void:
 	online_mode = pref("lobby", "online", false)
 	police_voice = pref("talk", "police", true)
 	sensitivity = float(pref("control", "sensitivity", 1.0))
+	AudioServer.set_bus_volume_db(0, linear_to_db(float(pref("sound", "volume", 1.0))))
 	use_pedals = pref("control", "pedals", true)
 	auto_smooth = pref("video", "auto", true)
 	show_fps = pref("video", "fps", false)
@@ -97,26 +107,74 @@ func _ready() -> void:
 	police_line.volume_db = 0.0
 	add_child(police_line)
 	spawn_ride()
+	music = AudioStreamPlayer.new()
+	music.stream = preload("res://scripts/sfx.gd").get_sound("music")
+	music.volume_db = -14.0
+	add_child(music)
+	play_music()
+	add_child(preload("res://scripts/report.gd").new(self))
+	if str(pref("account", "mode", "")) != "": show_tutorial.call_deferred(false)
 	build_pedals()
 	build_voice()
 	style_button(leave_button, Color(0.05, 0.08, 0.15, 0.75), Color(1, 1, 1, 0.55), 24)
 	leave_button.text = "MENU"
+	for link in leave_button.pressed.get_connections(): leave_button.pressed.disconnect(link.callable)
+	leave_button.pressed.connect(func(): SettingsScreen.open(self))  # match se bahar nahi nikalta
 	with_icon(leave_button, "settings")
 	leave_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	leave_button.add_theme_font_size_override("font_size", 14)
 	leave_button.add_theme_constant_override("icon_max_width", 20)
 	get_tree().set_quit_on_go_back(false)
-	if str(pref("account", "mode", "")) == "": show_login()  # back button se game achanak band na ho
-	fps_label = hud_label(punch_button.get_parent(), Vector2(290, 4), 12)
+	if str(pref("account", "mode", "")) == "" or (str(pref("account", "email", "")) == "" and not pref("account", "new_login", false)):
+		show_login()  # purane guest ko bhi nayi screen ek baar dikhe
+		login_screen.box.text = str(pref("online", "name", ""))
+		login_screen.typed()
+	else:
+		show_id_card.call_deferred()
+	fps_label = hud_label(punch_button.get_parent(), Vector2(get_viewport().get_visible_rect().size.x / 2 - 40, 2), 14)
 	fps_label.hide()
 
+func play_music() -> void:
+	if not music: return
+	var on: bool = menu.visible and pref("sound", "music", true)
+	if on and not music.playing: music.play()
+	elif not on: music.stop()
+
+func show_tutorial(again: bool) -> void:
+	if not again and pref("guide", "tutorial", false): return
+	keep("guide", "tutorial", true)
+	add_child(preload("res://scripts/tutorial.gd").new())
+
 # ---------- account ----------
+func account_uid() -> String:
+	var mail := str(pref("account", "email", ""))
+	if mail != "":
+		var id := str(pref("account", "id", ""))
+		return IdCard.uid_of(id if id != "" else mail.to_lower())
+	var mine := str(pref("account", "guest_uid", ""))
+	if mine == "":
+		mine = IdCard.random_uid()
+		keep("account", "guest_uid", mine)
+	return mine
+
+# har naye account par ek baar ID card
+func show_id_card() -> Node:
+	var id := account_uid()
+	if str(pref("account", "card_seen2", "")) == id: return null
+	keep("account", "card_seen2", id)
+	var shown := IdCard.new(name_tag.text, id)
+	add_child(shown)
+	return shown
+
 func show_login() -> void:
 	login_screen = Login.new()
 	add_child(login_screen)
-	login_screen.done.connect(logged_in)
+	login_screen.done.connect(func(who: String, email: String):
+		keep("account", "id", login_screen.account_id if email != "" else "")
+		logged_in(who, email))
 
 func logged_in(who: String, email: String) -> void:
+	keep("account", "new_login", true)
 	keep("account", "mode", "google" if email != "" else "guest")
 	keep("account", "email", email)
 	if who != "":
@@ -127,6 +185,9 @@ func logged_in(who: String, email: String) -> void:
 	elif str(pref("online", "name", "")) == "":
 		name_tag.text = "Khiladi"
 	show_account()
+	var shown := show_id_card()  # pehle ID card, phir tutorial
+	if shown: shown.closed.connect(show_tutorial.bind(false))
+	else: show_tutorial(false)
 
 func show_account() -> void:
 	var email: String = str(pref("account", "email", ""))
@@ -178,7 +239,7 @@ func toggle_sound() -> void:
 func hear(packet: PackedByteArray) -> void:
 	if packet.size() <= 4: return
 	var id := packet.decode_u32(0)
-	if others.has(id): voice_chat.receive(id, packet.slice(4))
+	if others.has(id) and not muted.has(id): voice_chat.receive(id, packet.slice(4))
 
 func handle(m) -> void:
 	super.handle(m)
@@ -198,9 +259,10 @@ func handle(m) -> void:
 		flash = 4.0
 	elif m.get("t", "") == "left":
 		voice_chat.drop(int(m.id))
+		muted.erase(int(m.id))
 
 func voice_tick() -> void:
-	var online := not offline() and my_id != 0 and not menu.visible and not big_map.visible
+	var online := socket != null and my_id != 0 and not menu.visible and not big_map.visible
 	mic_button.visible = online
 	sound_button.visible = online
 	mic_button.get_child(0).text = "MIC ON" if voice_chat.mic_on else "MIC OFF"
@@ -215,10 +277,11 @@ func voice_tick() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and voice_chat: voice_chat.set_mic(false)  # app peeche jaye to mic band
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST or big_map == null: return
-	if big_map.visible: open_map(false)
+	if has_node("Settings"): get_node("Settings").close()
+	elif big_map.visible: open_map(false)
 	elif partner != "": close_talk()
 	elif is_instance_valid(login_screen): get_tree().quit()
-	elif not menu.visible: disconnect_online("")
+	elif not menu.visible: SettingsScreen.open(self)
 	elif is_instance_valid(get("event_screen")): get("event_screen").shut()
 	elif open_panel != "": show_panel("")
 	else: get_tree().quit()
@@ -240,7 +303,7 @@ func watch_speed(delta: float) -> void:
 		high_quality = false
 		apply_quality()
 		keep("video", "high", false)
-		message.text = "Auto-smooth: graphics Low kiye"
+		message.text = "Game smooth karne ke liye graphics halke kiye (Settings se badlo)"
 		flash = 3.0
 
 # ---------- gaadi chalane ke button ----------
@@ -328,9 +391,8 @@ func pedals_tick() -> void:
 		joystick_knob.position = joystick_base - Vector2(22, 22)
 	if on:
 		for b in [jump_button, run_button, med_button]: b.visible = false
-	var in_plane_or_over: bool = get("br") == true and (get("phase") == "plane" or get("phase") == "over")
-	joystick_knob.visible = not menu.visible and not on and not in_plane_or_over
-	if pad: pad.visible = not menu.visible and not on and not in_plane_or_over
+	joystick_knob.visible = not menu.visible and not on
+	if pad: pad.visible = not menu.visible and not on
 
 # ---------- lobby ka screen ----------
 func premium_menu(layer: CanvasLayer, view: Vector2) -> void:
@@ -397,6 +459,11 @@ func card(parent: Node, text: String, size: Vector2, fill: Color, font: int) -> 
 	b.add_theme_font_size_override("font_size", font)
 	style_button(b, fill)
 	parent.add_child(b)
+	b.pressed.connect(func(): Sfx.play(self, "click", -12.0))
+	b.button_down.connect(func():
+		b.pivot_offset = b.size / 2.0
+		b.create_tween().tween_property(b, "scale", Vector2.ONE * 0.95, 0.06))
+	b.button_up.connect(func(): b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK))
 	return b
 
 func text_at(parent: Node, text: String, pos: Vector2, font: int, color: Color) -> Label:
@@ -432,18 +499,18 @@ func shade(view: Vector2) -> void:
 		lobby_ui.add_child(r)
 
 func top_bar(view: Vector2) -> void:
-	var strip := ColorRect.new()
-	strip.color = Color(0.02, 0.04, 0.09, 0.62)
-	strip.position = Vector2.ZERO
-	strip.size = Vector2(view.x, 82)
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lobby_ui.add_child(strip)
 	var profile := plate(lobby_ui, Vector2(18, 14), Vector2(266, 66), NAVY)
 	var badge := plate(profile, Vector2(8, 8), Vector2(50, 50), Color("c8901a"))
 	var logo := text_at(badge, "IG", Vector2(0, 9), 22, Color.WHITE)
 	logo.size = Vector2(50, 30)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_tag = text_at(profile, "", Vector2(68, 5), 19, Color.WHITE)
+	rank_sign = TextureRect.new()
+	rank_sign.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rank_sign.position = Vector2(150, 4)
+	rank_sign.size = Vector2(28, 28)
+	rank_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	profile.add_child(rank_sign)
 	level_label = text_at(profile, "", Vector2(68, 31), 13, GOLD)
 	level_bar = ProgressBar.new()
 	level_bar.show_percentage = false
@@ -468,6 +535,10 @@ func top_bar(view: Vector2) -> void:
 	sub.size = Vector2(260, 18)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	var front := card(lobby_ui, "◆  HOME  ◆", Vector2(130, 30), NAVY, 13)  # premium lobby par wapas
+	front.position = Vector2(middle - 65, 80)
+	front.pressed.connect(func(): call("open_home"))
+
 	cash_chip = chip(Vector2(view.x - 326, 18), 130, Color(0.55, 1.0, 0.65))
 	love_chip = chip(Vector2(view.x - 186, 18), 106, Color(1.0, 0.55, 0.7))
 	var gear: Button = card(lobby_ui, "", Vector2(52, 44), NAVY, 15)
@@ -477,7 +548,7 @@ func top_bar(view: Vector2) -> void:
 	gear.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge_at(lobby_ui, "coin", Color("e8a012"), Vector2(view.x - 338, 19), 42)
 	badge_at(lobby_ui, "heart", Color("ff3d6e"), Vector2(view.x - 198, 19), 42)
-	gear.pressed.connect(func(): show_panel("settings"))
+	gear.pressed.connect(func(): SettingsScreen.open(self))
 
 func open_profile() -> void:
 	if is_instance_valid(get("event_screen")): get("event_screen").shut()  # peeche Event Center na dikhe
@@ -506,33 +577,33 @@ func left_menu(view: Vector2) -> void:
 	list.position = Vector2(18, 96)
 	list.add_theme_constant_override("separation", 6)
 	lobby_ui.add_child(list)
-	var dock := ColorRect.new()
-	dock.color = Color(0.02, 0.04, 0.09, 0.68)
-	dock.position = Vector2(0, view.y - 66)
-	dock.size = Vector2(view.x, 66)
-	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lobby_ui.add_child(dock)
 	var bar := HBoxContainer.new()
 	bar.position = Vector2(18, view.y - 62)
 	bar.add_theme_constant_override("separation", 4)
 	lobby_ui.add_child(bar)
 	if has_method("open_store"):
-		for item in [["STORE", "store", "f0a11c", "open_store"], ["SPIN", "spin", "ff3d6e", "open_luck"], ["PASS", "pass", "9a4dff", "open_pass"], ["MISSION", "mission", "2fbf6f", "open_mission"], ["EVENT", "event", "ff7a2e", "open_events"]]:
+		for item in [["STORE", "store", "f0a11c", "open_store"], ["SPIN", "spin", "ff3d6e", "open_luck"], ["PASS", "pass", "9a4dff", "open_pass"], ["MISSION", "mission", "2fbf6f", "open_events"], ["EVENT", "event", "ff7a2e", "open_events"]]:
 			side_button(list, item[0], item[1], Color(item[2]), Vector2(150, 48), 36).pressed.connect(Callable(self, item[3]))
 	for item in [["VAULT", "vault", "e8a012"], ["HERO", "character", "ff4d8d"], ["GARAGE", "garage", "ff7a2e"], ["MAPS", "maps", "1fc47a"], ["ROOM", "room", "3f8bff"], ["GUIDE", "guide", "20b8c8"]]:
 		var key: String = item[1]
 		if key == "vault" and not has_method("open_vault"): continue
-		var b := side_button(bar, item[0], key, Color(item[2]), Vector2(73, 48), 22)
-		b.add_theme_font_size_override("font_size", 11)
+		var b := side_button(bar, item[0], key, Color(item[2]), Vector2(86, 48), 28)
+		b.add_theme_font_size_override("font_size", 13)
 		if key == "vault": b.pressed.connect(Callable(self, "open_vault"))
 		else: b.pressed.connect(func(): show_panel("" if open_panel == key else key))
 
-	var extra := side_button(bar, "STYLE", "heart", Color("e0457b"), Vector2(73, 48), 22)
-	extra.add_theme_font_size_override("font_size", 11)
+	var extra := side_button(bar, "STYLE", "heart", Color("e0457b"), Vector2(86, 48), 28)
+	extra.add_theme_font_size_override("font_size", 13)
 	extra.pressed.connect(func(): add_child(preload("res://scripts/style_screen.gd").new(self)))
-	var locker := side_button(bar, "LOCKER", "vault", Color("4a6fd0"), Vector2(73, 48), 22)
-	locker.add_theme_font_size_override("font_size", 11)
+	var locker := side_button(bar, "LOCKER", "vault", Color("4a6fd0"), Vector2(96, 48), 28)
+	locker.add_theme_font_size_override("font_size", 13)
 	locker.pressed.connect(func(): add_child(preload("res://scripts/locker.gd").new(self)))
+	for b in bar.get_children():  # 8 button START se pehle poore aa jayein
+		b.custom_minimum_size = Vector2(74, 56)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_font_size_override("font_size", 12)
 	var spot := 0
 	for item in [["mail", "3f8bff", "mail"], ["guild", "9a4dff", "guild"], ["news", "ff7a2e", "news"], ["emote", "ff4d8d", "character"], ["hud", "20b8c8", "scope"], ["dost", "22b573", "guild"]]:
 		var key: String = item[0]
@@ -541,10 +612,10 @@ func left_menu(view: Vector2) -> void:
 		social.icon = Icon.badge(item[2], Color(item[1]), 96)
 		social.expand_icon = true
 		social.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		social.position = Vector2(180, 94 + spot * 59)
+		social.position = Vector2(178, 96 + spot * 62)
 		social.size = Vector2(52, 52)
-		var tag := text_at(social, key.to_upper(), Vector2(0, 46), 10, Color.WHITE)
-		tag.size = Vector2(52, 13)
+		var tag := text_at(social, key.to_upper(), Vector2(0, 47), 11, Color.WHITE)
+		tag.size = Vector2(52, 14)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		social.pressed.connect(func():
 			if key == "emote": preload("res://scripts/emote.gd").menu(self)
@@ -561,13 +632,15 @@ func left_menu(view: Vector2) -> void:
 
 func side_button(parent: Node, text: String, key: String, tone: Color, size: Vector2, art: int) -> Button:
 	var b := card(parent, text, size, NAVY, 14)
-	for state in [["normal", 0.68], ["hover", 0.85], ["pressed", 0.98]]:
+	for state in [["normal", 0.55], ["hover", 0.75], ["pressed", 0.95]]:
 		var strip := StyleBoxFlat.new()
-		strip.bg_color = Color(0.04, 0.07, 0.13, state[1])
-		strip.border_color = Color(tone, 0.85)
-		strip.border_width_left = 3
-		strip.border_width_bottom = 1
-		strip.set_corner_radius_all(3)
+		strip.bg_color = Color(0.02, 0.07, 0.18, state[1])
+		strip.border_color = Color("ffd45a")
+		strip.border_width_bottom = 2
+		strip.corner_radius_top_right = 14
+		strip.corner_radius_bottom_left = 14
+		strip.shadow_color = Color(tone, 0.3)
+		strip.shadow_size = 4
 		strip.content_margin_left = 4
 		b.add_theme_stylebox_override(state[0], strip)
 	b.icon = Icon.badge(key, tone, 96)
@@ -600,16 +673,27 @@ func spin_area(view: Vector2) -> void:
 func squad_panel(view: Vector2) -> void:
 	squad_box = Control.new()
 	squad_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	squad_box.position = Vector2(view.x - 196, 84)
+	squad_box.position = Vector2(view.x - 236, 84)
 	lobby_ui.add_child(squad_box)
 	fill_squad()
+	var plates := preload("res://scripts/nameplates.gd").new(self)
+	lobby_ui.add_child(plates)
+	lobby_ui.move_child(plates, 0)
+	for i in 3:  # khaali jagah par bada + button
+		var plus := card(lobby_ui, "+", Vector2(54, 54), Color(0.05, 0.12, 0.28, 0.85), 34)
+		plus.visible = false
+		plus.pressed.connect(open_recruit)
+		plates.pluses.append(plus)
 
 var stage_mates: Array = []
 var squad_count := 3
 
-# saathi kitne: SOLO 0, DUO 1, SQUAD 3
-func team_size() -> int:
+# mode: SOLO 0, DUO 1, SQUAD 3 jagah. team_size = jitne saathi sach mein add hain
+func capacity() -> int:
 	return int(pref("br", "mates", 3 if pref("br", "squad", true) else 0))
+
+func team_size() -> int:
+	return mini(capacity(), team_names().size())
 
 func set_team(count: int) -> void:
 	keep("br", "mates", count)
@@ -619,7 +703,7 @@ func set_team(count: int) -> void:
 func show_mates() -> void:
 	if not stage_fx: return
 	if stage_mates.is_empty():
-		var spots := [Vector3(1.25, 0.0, 0.8), Vector3(-1.25, 0.0, 0.8), Vector3(2.3, 0.0, 1.5)]
+		var spots := [Vector3(1.25, 0.0, 0.8), Vector3(-1.25, 0.0, 0.8), Vector3(1.95, 0.0, 1.8)]
 		for i in 3:
 			var mate := Avatar.new()
 			mate.look = i + 1
@@ -629,34 +713,65 @@ func show_mates() -> void:
 			stage_mates.append(mate)
 	squad_count = team_size()
 
+func team_names() -> Array:
+	return Array(pref("br", "team", ["Sheru", "Rocky", "Vicky"])).slice(0, 3)
+
+func open_recruit() -> void:
+	var screen = load("res://scripts/recruit.gd").new()
+	screen.game = self
+	lobby_ui.add_child(screen)
+
+func remove_mate(who: String) -> void:
+	var team := team_names()
+	team.erase(who)
+	keep("br", "team", team)
+	fill_squad.call_deferred()
+
 func fill_squad() -> void:
+	if mode_card: show_mode.call_deferred()
 	show_mates()
 	for c in squad_box.get_children(): c.free()
-	var count := team_size()
-	var team: Array = Array(pref("br", "team", ["Sheru", "Rocky"])).duplicate()
-	for spare in ["Sheru", "Rocky", "Vicky"]:
-		if team.size() < 3 and not spare in team: team.append(spare)
-	plate(squad_box, Vector2.ZERO, Vector2(178, 258), Color(0.02, 0.07, 0.18, 0.8))
-	text_at(squad_box, "TEAM", Vector2(14, 8), 15, GOLD)
-	for i in 3:
-		var on := i < count
-		var row := plate(squad_box, Vector2(10, 34 + i * 44), Vector2(158, 38), Color(0.07, 0.16, 0.34, 0.9) if on else Color(0.1, 0.1, 0.12, 0.8))
-		text_at(row, str(team[i]) if on else "khaali", Vector2(12, 8), 15, Color.WHITE)
-		if on: text_at(row, "●", Vector2(132, 8), 15, Color("5dff8a"))
+	var room := capacity()
+	var team := team_names()
+	plate(squad_box, Vector2.ZERO, Vector2(218, 232), Color(0.02, 0.07, 0.18, 0.86))
 	var choices := [["SOLO", 0], ["DUO", 1], ["SQUAD", 3]]
 	for i in choices.size():
 		var value: int = choices[i][1]
-		var b := card(squad_box, choices[i][0], Vector2(50, 36), BLUE if value == count else NAVY, 11)
-		b.position = Vector2(10 + i * 54, 170)
+		var b := card(squad_box, choices[i][0], Vector2(64, 36), Color("c98a00") if value == room else NAVY, 13)
+		b.position = Vector2(8 + i * 69, 8)
 		b.pressed.connect(func():
 			set_team(value)
 			fill_squad.call_deferred())
-	var hire := card(squad_box, "RECRUIT", Vector2(158, 36), NAVY, 13)
-	hire.position = Vector2(10, 212)
-	hire.pressed.connect(func():
-		var screen = load("res://scripts/recruit.gd").new()
-		screen.game = self
-		lobby_ui.add_child(screen))
+	if room == 0:
+		text_at(squad_box, "SOLO: aap akele khelenge", Vector2(18, 90), 13, Color.WHITE)
+		text_at(squad_box, "Saathi ke liye DUO ya\nSQUAD dabao", Vector2(18, 116), 12, Color(0.7, 0.8, 1.0))
+	for i in room:
+		var y := 52 + i * 46
+		if i >= team.size():
+			var add := card(squad_box, "+  PLAYER ADD KARO", Vector2(202, 42), Color(0.08, 0.3, 0.2), 13)
+			add.position = Vector2(8, y)
+			add.pressed.connect(open_recruit)
+			continue
+		var who: String = str(team[i])
+		var tier := 0
+		for p in Recruit.PLAYERS:
+			if p[0] == who: tier = p[1]
+		var row := plate(squad_box, Vector2(8, y), Vector2(202, 42), Color(0.07, 0.16, 0.34, 0.95))
+		var crest := TextureRect.new()
+		crest.texture = Badge.CRESTS[tier]
+		crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		crest.position = Vector2(4, 3)
+		crest.size = Vector2(36, 36)
+		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(crest)
+		text_at(row, who, Vector2(46, 3), 15, Color.WHITE)
+		text_at(row, "MYTHIC" if tier == 4 else Rank.TIERS[tier][1], Vector2(46, 23), 11, Color(Rank.TIERS[tier][2]))
+		var drop := card(squad_box, "✕", Vector2(36, 34), Color(0.45, 0.1, 0.12), 14)
+		drop.position = Vector2(170, y + 4)
+		drop.pressed.connect(remove_mate.bind(who))
+	var friend := card(squad_box, "DOST BULAO (online)", Vector2(202, 34), NAVY, 12)
+	friend.position = Vector2(8, 190)
+	friend.pressed.connect(func(): add_child(preload("res://scripts/friends_screen.gd").new(self)))
 
 func thumb(index: int, size: Vector2, pos: Vector2) -> TextureRect:
 	var t := TextureRect.new()
@@ -678,7 +793,7 @@ func start_corner(view: Vector2) -> void:
 	mode_card.pressed.connect(open_modes)
 	start_button = card(start_area, "START", Vector2(296, 94), Color("ffb800"), 44)
 	start_button.position = Vector2(view.x - 314, view.y - 110)
-	style_button(start_button, Color("ffc800"), Color("fff6c2"), 4)
+	style_button(start_button, Color("ffc400"), Color("fff3b0"), 10)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: start_button.add_theme_color_override(c, Color("2a1800"))
 	var pulse := start_button.create_tween().set_loops()
 	pulse.tween_property(start_button, "self_modulate", Color(1.2, 1.15, 0.9), 0.6)
@@ -701,7 +816,7 @@ func show_mode() -> void:
 	var m: Array = ModeScreen.info(mode)
 	style_button(mode_card, Color(m[4]).darkened(0.45), Color(m[4]).lightened(0.4), 10)
 	text_at(mode_card, m[1], Vector2(16, 9), 21, Color.WHITE)
-	text_at(mode_card, m[2], Vector2(16, 40), 12, Color(0.85, 0.92, 1.0))
+	text_at(mode_card, m[2].replace("squad", {0: "solo", 1: "duo"}.get(capacity(), "squad")), Vector2(16, 40), 12, Color(0.85, 0.92, 1.0))
 	text_at(mode_card, "⇄", Vector2(262, 18), 24, GOLD)
 
 func set_mode(online: bool) -> void:
@@ -712,10 +827,10 @@ func set_mode(online: bool) -> void:
 	show_mode()
 
 func press_start() -> void:
-	if mode == "online": show_panel("room")
+	if mode == "online" or mode == "obr": show_panel("room")
 	elif mode == "br" or mode == "cs":
 		cs = mode == "cs"
-		load_br()
+		lobby_ui.add_child(preload("res://scripts/matching.gd").new(self))
 	else: menu.hide()
 
 func start_br() -> void:  # br.gd mein
@@ -860,6 +975,11 @@ func room_panel(join: Button) -> void:
 	for f in [name_box, room_box, url_box]:
 		f.custom_minimum_size = Vector2(326, 46)
 		v.add_child(f)
+	name_box.text_changed.connect(func(t):  # nickname yahan se kabhi bhi badlo
+		var who: String = t.strip_edges()
+		if who == "": return
+		keep("online", "name", who)
+		name_tag.text = who)
 	var make := card(v, "NAYA ROOM CODE BANAO", Vector2(326, 44), NAVY, 14)
 	make.pressed.connect(func(): room_box.text = "PC%04d" % (randi() % 10000))
 	join.text = "ROOM MEIN JUDO  ▶"
@@ -867,6 +987,12 @@ func room_panel(join: Button) -> void:
 	join.add_theme_font_size_override("font_size", 20)
 	style_button(join, Color(0.9, 0.58, 0.02), Color(1.0, 0.95, 0.7))
 	v.add_child(join)
+	var quick := card(v, "RANDOM MATCH (ONLINE BR)", Vector2(326, 46), NAVY, 15)
+	quick.pressed.connect(func():
+		mode = "obr"
+		show_mode()
+		room_box.text = "PUBLIC"
+		join.pressed.emit())
 	status.custom_minimum_size.x = 320
 	status.modulate = Color(1.0, 0.75, 0.5)
 	v.add_child(status)
@@ -900,13 +1026,26 @@ func settings_panel() -> void:
 	show_account()
 	para(v, "▍SOUND", 18, GOLD)
 	para(v, "Online voice: game mein MIC dabao. Goonj se bachne ke liye earphone lagao.", 13)
+	para(v, "GAME VOLUME", 13)
+	var vol := HSlider.new()
+	vol.custom_minimum_size = Vector2(326, 46)
+	vol.max_value = 1.0
+	vol.step = 0.05
+	vol.value = float(pref("sound", "volume", 1.0))
+	vol.value_changed.connect(func(x: float):
+		AudioServer.set_bus_volume_db(0, linear_to_db(x))
+		keep("sound", "volume", x))
+	v.add_child(vol)
+	toggle(v, "LOBBY MUSIC", pref("sound", "music", true), func(on):
+		keep("sound", "music", on)
+		play_music())
 	toggle(v, "BAAT-CHEET KI AWAAZ", voice_on, func(on):
 		voice_on = on
 		save_story())
 	toggle(v, "POLICE SIREN AUR AWAAZ", police_voice, func(on):
 		police_voice = on
 		keep("talk", "police", on))
-	toggle(v, "BR SQUAD (3 saathi)", team_size() > 0, func(on): set_team(3 if on else 0))
+	toggle(v, "BR SQUAD (3 saathi)", capacity() > 0, func(on): set_team(3 if on else 0))
 	para(v, "▍CONTROLS", 18, GOLD)
 	var dim := card(v, "BUTTON OPACITY %d%%" % roundi(hud_alpha * 100), Vector2(326, 46), NAVY, 16)
 	dim.pressed.connect(func():
@@ -930,10 +1069,12 @@ func settings_panel() -> void:
 			sensitivity = clampf(sensitivity + step, 0.4, 2.0)
 			shown.text = "CAMERA %.1fx" % sensitivity
 			keep("control", "sensitivity", sensitivity))
+	preload("res://scripts/options.gd").add(self, v)
 
 func guide_panel() -> void:
 	var v := new_panel("guide")
-	for line in ["NADE: grenade pheko. SNIPER + SCOPE: door ka nishana. BR mein helmet aur vest uthao, goli kam lagegi.", "Baayein gola: chalna. Daayein taraf ungli ghumao: camera.", "Kisi gaadi ke paas jao aur CAR dabao. UTRO se bahar.", "Gaadi mein: ◀ ▶ se modo, RACE se chalao, BRAKE se roko ya peeche jao. NITRO, HORN, VIEW bhi hain.", "Upar baayein radar par tap karo: poora map.", "GAADI BULAO: garage wali gaadi paas aa jayegi.", "Peeli roshni wala mission pura karo aur ₹ kamao.", "Logon ke paas jaakar BAAT dabao.", "Online: MIC se doston se baat karo, SUNO/CHUP se unki awaaz chalu-band."]:
+	card(v, "TUTORIAL DEKHO", Vector2(326, 46), NAVY, 16).pressed.connect(show_tutorial.bind(true))
+	for line in ["NADE: grenade pheko. SNIPER + SCOPE: door ka nishana. BR mein helmet aur vest uthao, goli kam lagegi.", "Baayein gola: chalna. Daayein taraf ungli ghumao: camera.", "Kisi gaadi ke paas jao aur CAR dabao. UTRO se bahar.", "Gaadi mein: ◀ ▶ se modo, RACE se chalao, BRAKE se roko ya peeche jao. NITRO, HORN, VIEW bhi hain.", "Upar baayein radar par tap karo: poora map.", "GAADI BULAO: garage wali gaadi paas aa jayegi.", "Peeli roshni wala mission pura karo aur Coins kamao.", "Logon ke paas jaakar BAAT dabao.", "Online: MIC se doston se baat karo, SUNO/CHUP se unki awaaz chalu-band."]:
 		para(v, "•  " + line)
 
 # ---------- showroom stage ----------
@@ -956,7 +1097,7 @@ func build_stage() -> void:
 	stage_fx = LobbyFx.new()
 	stage_fx.position = STAGE
 	add_child(stage_fx)
-	for l in [[Vector3(2.2, 3.6, -2.8), Color(1.0, 0.90, 0.76), 2.4], [Vector3(-3.8, 2.2, -1.2), Color(0.52, 0.72, 1.0), 1.35], [Vector3(-1.4, 2.8, 3.2), Color(0.55, 0.85, 1.0), 2.6]]:
+	for l in [[Vector3(2.5, 3.5, -2.5), Color(1.0, 0.86, 0.65), 1.7], [Vector3(-4.0, 3.0, -0.5), Color(0.45, 0.65, 1.0), 1.5], [Vector3(0.5, 3.0, 2.5), Color(0.6, 0.85, 1.0), 1.5]]:
 		var light := OmniLight3D.new()
 		light.position = STAGE + l[0]
 		light.light_color = l[1]
@@ -1094,8 +1235,8 @@ func build_game_buttons(layer: CanvasLayer, view: Vector2) -> void:
 	call_button.pressed.connect(call_ride)
 	place(call_button, Vector2(18, 232), 78)
 	map_tap = TouchScreenButton.new()
-	map_tap.texture_normal = blank(Vector2i(138, 138))
-	map_tap.position = Vector2(14, 12)
+	map_tap.texture_normal = blank(Vector2i(150, 150))
+	map_tap.position = Vector2(18, 16)
 	layer.add_child(map_tap)
 	map_tap.pressed.connect(func(): open_map(true))
 	big_map = BigMap.new()
@@ -1118,22 +1259,12 @@ func open_map(on: bool) -> void:
 
 func lobby_changed() -> void:
 	var lobby := menu.visible
+	play_music()
 	if pad: pad.visible = not lobby
 	joystick_knob.visible = not lobby
-	if lobby:
-		if leave_button: leave_button.hide()
-		if emote_button: emote_button.hide()
-		if call_button: call_button.hide()
-		if map_tap: map_tap.hide()
-		if radar: radar.hide()
-		if health_bar: health_bar.hide()
-		if ammo_label: ammo_label.hide()
-		if armor_label: armor_label.hide()
-		if cross: cross.hide()
 	camera_ready = false
 	cam_set = false
-	if stage_fx: stage_fx.visible = lobby
-	stage_avatar.visible = lobby and open_panel != "garage"
+	stage_avatar.visible = lobby
 	stage_avatar.process_mode = Node.PROCESS_MODE_INHERIT if lobby else Node.PROCESS_MODE_DISABLED
 	if stage_ride: stage_ride.visible = lobby and open_panel == "garage"
 	if has_meta("snowfall"): get_meta("snowfall").visible = not lobby
@@ -1145,7 +1276,7 @@ func lobby_changed() -> void:
 		name_tag.text = who if who != "" else "Khiladi"
 		level_label.text = "LV %d" % (1 + cash / 2000)
 		level_bar.value = (cash % 2000) / 20.0
-		cash_chip.text = "₹ %d" % cash
+		cash_chip.text = "%d Coins" % cash
 		love_chip.text = "♥ %d/100" % love
 		refresh_choices()
 		show_panel("")
@@ -1158,7 +1289,8 @@ func lobby_changed() -> void:
 
 func disconnect_online(reason: String) -> void:
 	super.disconnect_online(reason)
-	health = 100.0
+	health = MAX_HP
+	energy = MAX_EP
 	server_voice = false
 	if voice_chat: voice_chat.stop_all()
 	if reason != "" and panel_box: show_panel("room")
@@ -1182,13 +1314,13 @@ var emote_button: TouchScreenButton
 # match mein: dabao to hero apna action kare
 func update_emote_button() -> void:
 	if not emote_button:
-		emote_button = touch_button(punch_button.get_parent(), "EMOTE", Vector2.ZERO, Color(0.45, 0.2, 0.6, 0.85))
-		place(emote_button, Vector2(14, 304), 66)
+		var view := get_viewport().get_visible_rect().size
+		emote_button = touch_button(punch_button.get_parent(), "EMOTE", Vector2(200, 236), Color(0.45, 0.2, 0.6, 0.8))
 		emote_button.pressed.connect(func():
 			if dead_time <= 0.0 and not driving:
 				preload("res://scripts/emote.gd").play(avatar, HeroStyle.STYLE[Avatar.LOOKS[look_index][1]][0]))
-	var in_br_air_or_end: bool = get("br") == true and get("phase") != "ground"
-	emote_button.visible = not menu.visible and not driving and not big_map.visible and not in_br_air_or_end
+		place(emote_button, Vector2(180, 146), 56)
+	emote_button.visible = not menu.visible and not driving and not big_map.visible
 
 # lobby mein camera stage ko dekhta hai
 func update_camera(delta: float) -> void:
@@ -1276,6 +1408,7 @@ func police_talk(delta: float) -> void:
 			return
 
 func _input(event: InputEvent) -> void:
+	if has_node("Settings"): return
 	if big_map and big_map.visible:
 		if event is InputEventScreenTouch and not event.pressed and map_wait <= 0.0: open_map(false)
 		return
@@ -1285,8 +1418,8 @@ func _input(event: InputEvent) -> void:
 		stick = Vector2.ZERO
 		joystick_knob.position = joystick_base - Vector2(22, 22)
 	if event is InputEventScreenDrag and event.index == look_id and not menu.visible:
-		camera_yaw -= event.relative.x * 0.008 * (sensitivity - 1.0)
-		camera_pitch = clampf(camera_pitch + event.relative.y * 0.006 * (sensitivity - 1.0), -0.15, 0.85)
+		camera_yaw -= event.relative.x * 0.008 * (sensitivity - 1.0) * look_scale()
+		camera_pitch = clampf(camera_pitch + event.relative.y * 0.006 * (sensitivity - 1.0) * look_scale(), -0.15, 0.85)
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
@@ -1322,6 +1455,7 @@ func punch_action() -> void:
 		return
 	if menu.visible or my_id == 0 or punch_wait > 0.0: return
 	punch_wait = GUNS[gun][2]
+	aim_at(camera_yaw)
 	if gun == 0: avatar.act("Punch_Jab", 0.55)
 	else:
 		avatar.kick()
@@ -1355,7 +1489,7 @@ func load_br() -> void:
 	line.size = Vector2(220, 4)
 	line.position = Vector2(view.x / 2 - 110, view.y * 0.52)
 	loading.add_child(line)
-	for row in [["CLASH SQUAD" if cs else "BATTLE ROYALE", 46, 0.36], ["Island ban raha hai, thoda ruko...", 20, 0.57], ["Tip: 4 round jeeto" if cs else "Tip: safe zone ke andar raho", 16, 0.86]]:
+	for row in [["CLASH SQUAD" if cs else "BATTLE ROYALE", 46, 0.36], ["Loading...", 20, 0.57], ["Tip: 4 round jeeto" if cs else "Tip: safe zone ke andar raho", 16, 0.86]]:
 		var l := Label.new()
 		l.text = row[0]
 		l.add_theme_font_size_override("font_size", row[1])
@@ -1366,4 +1500,6 @@ func load_br() -> void:
 	# screen dikh jaye, phir bhaari map banao
 	for i in 3: await get_tree().process_frame
 	start_br()
-	if is_instance_valid(loading): loading.queue_free()
+	# map ke pehle atakte frame loading ke peeche hi nikal jayein
+	for i in 20: await get_tree().process_frame
+	loading.queue_free()

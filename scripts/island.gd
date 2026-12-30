@@ -405,8 +405,35 @@ func house(x: float, z: float, wide: float, deep: float, wall: String, roof: Str
 		for s in [-1, 1]:
 			box(p + Vector3(s * (wide / 2.0 - 0.2), 1.45, deep / 2.0 + 1.4), Vector3(0.22, 2.9, 0.22), "wood", true)
 		box(p + Vector3(0, 2.95, deep / 2.0 + 0.95), Vector3(wide + 0.4, 0.14, 1.9), roof)
+	house_trim(p, wide, deep, high, flat)
 	furnish(p, wide, deep)
 	footprint(x, z, wide, deep)
+
+# bahar ki 3D sajawat: kone ke khambhe, chajja, chaukhat, palle, seedhi, chimney / paani ki tanki
+func house_trim(p: Vector3, wide: float, deep: float, high: float, flat: bool) -> void:
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			box(p + Vector3(x * wide / 2.0, high / 2.0, z * deep / 2.0), Vector3(0.44, high, 0.44), "white")
+	var side := (wide - 2.2) / 2.0
+	# [deewar par jagah, ghumav, khidki ki chaudai]
+	var windows := [[Vector3(-(2.2 + side) / 2.0, 0, deep / 2.0), 0.0, 1.3], [Vector3((2.2 + side) / 2.0, 0, deep / 2.0), 0.0, 1.3],
+		[Vector3(0, 0, -deep / 2.0), PI, 1.4], [Vector3(wide / 2.0, 0, 0), PI / 2.0, 1.4], [Vector3(-wide / 2.0, 0, 0), -PI / 2.0, 1.4]]
+	for w in windows:
+		var b := Basis(Vector3.UP, w[1])
+		var at: Vector3 = p + w[0]
+		var width: float = w[2]
+		box(at + b * Vector3(0, 0.9, 0.26), Vector3(width + 0.3, 0.12, 0.24), "stone", false, w[1])
+		box(at + b * Vector3(0, 2.36, 0.34), Vector3(width + 0.5, 0.1, 0.42), "concrete", false, w[1])
+		for s in [-1, 1]:
+			box(at + b * Vector3(s * (width / 2.0 + 0.16), 1.6, 0.2), Vector3(0.3, 1.3, 0.08), "tile_green", false, w[1])
+	box(p + Vector3(0, 0.0, deep / 2.0 + 0.55), Vector3(2.8, 0.14, 0.5), "stone")
+	if flat:
+		var tank := p + Vector3(wide / 4.0, high + 0.2, -deep / 4.0)
+		lathe(tank, [Vector2(0.7, 0.0), Vector2(0.7, 1.1), Vector2(0.55, 1.25), Vector2(0.05, 1.3)], 12, "dark")
+	else:
+		var stack := p + Vector3(wide / 4.0, high + 1.4, -deep / 4.0)
+		box(stack, Vector3(0.6, 1.3, 0.6), "red")
+		box(stack + Vector3(0, 0.72, 0), Vector3(0.78, 0.14, 0.78), "stone")
 
 # ghar ke andar: palang, almari, mez-stool, dari
 func furnish(p: Vector3, wide: float, deep: float) -> void:
@@ -931,10 +958,12 @@ void fragment(){
 	vec2 p = wp.xz;
 	float a = sin(p.x * 0.35 + TIME * 1.1) + sin((p.x + p.y) * 0.22 - TIME * 0.8);
 	float b = sin(p.y * 0.41 + TIME * 0.9) + sin((p.y - p.x) * 0.57 + TIME * 1.4);
-	NORMAL = normalize((VIEW_MATRIX * vec4(a * 0.07, 1.0, b * 0.07, 0.0)).xyz);
+	// door ki lehrein sapaat: upar se chhalle (moire) nahi bante
+	float ripple = 0.07 * (1.0 - smoothstep(40.0, 200.0, length(VERTEX)));
+	NORMAL = normalize((VIEW_MATRIX * vec4(a * ripple, 1.0, b * ripple, 0.0)).xyz);
 	vec2 d = abs(p - vec2(1200.0, 0.0));
 	float edge = max(d.x, d.y);
-	vec3 c = mix(vec3(0.09, 0.5, 0.56), vec3(0.02, 0.18, 0.38), smoothstep(956.0, 1060.0, edge));
+	vec3 c = mix(vec3(0.05, 0.6, 0.62), vec3(0.01, 0.22, 0.44), smoothstep(956.0, 1060.0, edge));
 	float foam = step(953.0, edge) * (1.0 - smoothstep(955.0, 961.0, edge)) * step(0.3, sin(edge * 2.2 - TIME * 2.0));
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	c = mix(c, vec3(0.5, 0.68, 0.86), glance * 0.75);

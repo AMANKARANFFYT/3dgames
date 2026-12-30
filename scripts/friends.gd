@@ -39,7 +39,8 @@ func api(method: int, url: String, body := "", type := "application/json") -> Ar
 		return [0, null]
 	var r: Array = await http.request_completed
 	http.queue_free()
-	return [r[1], JSON.parse_string(r[3].get_string_from_utf8())]
+	var json := JSON.new()  # khaali/kharab jawab par error na aaye
+	return [r[1], json.data if json.parse(r[3].get_string_from_utf8()) == OK else null]
 
 func db(method: int, path: String, data = null, query := "") -> Array:
 	var r := await api(method, "%s/%s.json?auth=%s%s" % [base, path, token, query], "" if data == null else JSON.stringify(data))
@@ -74,7 +75,7 @@ func login() -> bool:
 
 func beat() -> bool:
 	if not ready_to_use() or not await login(): return false
-	var r := await db(HTTPClient.METHOD_PATCH, "users/" + uid, {"name": game.name_tag.text.left(14), "code": code, "seen": SV, "kills": int(game.pref("stats", "online_kills", 0))})
+	var r := await db(HTTPClient.METHOD_PATCH, "users/" + uid, {"name": game.name_tag.text.left(14), "code": code, "seen": SV, "kills": int(game.pref("stats", "online_kills", 0)), "points": int(game.pref("stats", "points", 0))})
 	if r[0] != 200 or not r[1] is Dictionary: return fail("Database", r)
 	now = float(r[1].seen)
 	return true

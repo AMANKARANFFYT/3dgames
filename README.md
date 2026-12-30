@@ -13,3 +13,9 @@ See `PREMIUM_VISUAL_PASS.md` and `PREMIUM_ROADMAP.md` for accurate scope and rem
 
 ## Online server
 server/ folder ko Node host (jaise Render) par chalao: build `npm install`, start `npm start`. Mila https link game ke server box mein daalo.
+
+## v5.39 (Godot mein abhi test nahi hua)
+- BR squad: aap girte ho to saathi utha sakta hai (30 s).
+- ONLINE BR (naya mode): 2 se 16 asli khiladi, solo. Loot aur zone sabke liye ek. Gaadi, grenade, airdrop, deewar online BR mein band.
+- Tairna, lobby music, tutorial, player report, normal room mein auto-reconnect, online guild.
+- Server update zaroori: server/ dobara deploy karo. firebase_rules.json Firebase console mein dobara publish karo.

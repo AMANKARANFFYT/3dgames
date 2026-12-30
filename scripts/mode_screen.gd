@@ -1,10 +1,11 @@
 extends Control
 # Mode chunne ka parda: bade card
 const MODES := [
-	["br", "BATTLE ROYALE", "Ranked • 30 khiladi • squad", "beach", "ff3b5c"],
+	["br", "BATTLE ROYALE", "30 khiladi • squad", "beach", "ff3b5c"],
 	["cs", "CLASH SQUAD", "4 vs 4 • 4 round jeeto", "snow", "9a4dff"],
 	["city", "CITY GHOOMO", "Gaadi, mission aur kamai", "city", "ffb800"],
-	["online", "DOSTON KE SAATH", "Room code se online", "desert", "2fa8ff"]]
+	["online", "DOSTON KE SAATH", "Room code se online", "desert", "2fa8ff"],
+	["obr", "ONLINE BR", "Asli khiladi", "beach", "22b573"]]
 var game: Node
 
 static func info(key: String) -> Array:
@@ -46,7 +47,7 @@ func _ready() -> void:
 		strip.size = Vector2(wide - 16, 4)
 		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(strip)
-		game.text_at(b, m[1], Vector2(16, high - 76), 18, Color.WHITE)
+		game.text_at(b, m[1], Vector2(12, high - 76), 15, Color.WHITE)
 		game.text_at(b, m[2], Vector2(16, high - 44), 13, Color(0.75, 0.85, 1.0))
 		if on: game.text_at(b, "✔ CHUNA HUA", Vector2(16, 16), 14, game.GOLD)
 		var key: String = m[0]

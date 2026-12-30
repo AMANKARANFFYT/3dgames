@@ -3,7 +3,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 # Guns, bots, police, health aur wanted stars
 const Bot = preload("res://scripts/bot.gd")
 # [naam, damage, fire gap, goli, reload samay, range]
-const GUNS = [["Haath", 0, 0.55, 0, 0.0, 1.9], ["Pistol", 34, 0.4, 12, 1.2, 25.0], ["Rifle", 20, 0.13, 30, 1.8, 35.0], ["Shotgun", 100, 0.9, 6, 2.0, 11.0], ["Sniper", 90, 1.3, 5, 2.6, 45.0]]
+const GUNS = [["Haath", 0, 0.55, 0, 0.0, 1.9], ["Pistol", 34, 0.4, 12, 1.2, 25.0], ["Rifle", 20, 0.13, 30, 1.8, 35.0], ["Shotgun", 100, 0.9, 6, 2.0, 11.0], ["Sniper", 100, 1.3, 5, 2.6, 45.0]]
 var bots := []
 var gun := 0
 var ammo := [0, 12, 30, 6, 5]
@@ -14,7 +14,11 @@ var grenades := 3
 var nade_wait := 0.0
 var reload_time := 0.0
 var fire_held := false
-var health := 100.0
+var locked: Node3D  # pichhli goli jis par lagi
+const MAX_HP := 200.0
+const MAX_EP := 200.0
+var health := MAX_HP
+var energy := MAX_EP  # EP: dheere dheere HP banti hai
 var hurt_time := 0.0
 var dead_time := 0.0
 var wanted := 0
@@ -44,10 +48,9 @@ func _ready() -> void:
 	voice.volume_db = 3.0
 	add_child(voice)
 	hud = hud_label(layer, Vector2(25, 55), 20)
-	message = hud_label(layer, Vector2(size.x * 0.15, size.y * 0.22), 18)
-	message.size = Vector2(size.x * 0.7, 36)
+	message = hud_label(layer, Vector2(0, size.y * 0.3), 34)
+	message.size = Vector2(size.x, 50)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.move_child(menu, -1)
 	marker = Label3D.new()
 	marker.text = "▼"
@@ -126,8 +129,9 @@ func find_target() -> Node3D:
 		var d: Vector3 = t.position - player.position
 		var dist := d.length()
 		var facing := forward.dot(d.normalized())
-		if dist > reach or (gun > 0 and facing < 0.5) or not clear_line(player.position, t.position): continue
+		if dist > reach or (gun > 0 and facing < 0.72) or not clear_line(player.position, t.position): continue
 		var score := dist * (2.0 - facing) + (100.0 if t in npcs else 0.0)
+		if is_instance_valid(locked) and t == locked: score *= 0.6
 		if score < best_score:
 			best_score = score
 			best = t
@@ -145,6 +149,7 @@ func punch_action() -> void:
 		shoot()
 		return
 	punch_wait = GUNS[0][2]
+	Sfx.play(self, "punch", -6.0)
 	var t := find_target()
 	if t:
 		face(t)
@@ -156,7 +161,7 @@ func punch_action() -> void:
 
 func face(t: Node3D) -> void:
 	var d := t.position - player.position
-	avatar.rotation.y = atan2(-d.x, -d.z)
+	aim_at(atan2(-d.x, -d.z))
 
 func start_reload() -> void:
 	if gun == 0 or reload_time > 0.0 or reserve[gun] <= 0 or ammo[gun] >= GUNS[gun][3]: return
@@ -173,6 +178,7 @@ func shoot() -> void:
 	punch_wait = GUNS[gun][2]
 	avatar.kick()
 	var t := find_target()
+	locked = t
 	var from := player.position + Vector3(0, 1.35, 0)
 	var end := from + Vector3(-sin(camera_yaw), 0, -cos(camera_yaw)) * float(GUNS[gun][5])
 	if t:
@@ -190,19 +196,19 @@ func shoot() -> void:
 				var skull: Vector3 = t.position + Vector3(0, 1.65, 0)
 				var head: bool = (skull - origin).cross(ray).length() < 0.3  # nishana sach mein sir par
 				if head: power *= 2
-				if is_instance_valid(get("extras")): get("extras").number(t.position, int(power), head)
+				get("extras").number(t.position, int(power), head)
 				if head: call("keep", "stats", "heads", int(call("pref", "stats", "heads", 0)) + 1)
 			t.damage(power)
 			hit_mark(t.get("dead") == true)
 		crime(t)
 	else:
-		avatar.rotation.y = camera_yaw
+		aim_at(camera_yaw)
 		var q := PhysicsRayQueryParameters3D.create(from, end, 1)
 		q.exclude = [player.get_rid()]
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if hit: end = hit.position
 	if avatar.speed < 0.5 and not avatar.crouching: avatar.act("Pistol_Shoot", 0.2)
-	tracer(from, end, preload("res://scripts/rank.gd").skin(self))
+	tracer(avatar.muzzle_point(from), end, preload("res://scripts/rank.gd").skin(self))
 	shot_sound.stream = Sfx.get_sound(GUNS[gun][0])  # har gun ki alag awaaz
 	shot_sound.pitch_scale = randf_range(0.94, 1.06)
 	shot_sound.play()
@@ -236,8 +242,7 @@ func tracer(a: Vector3, b: Vector3, color: Color) -> void:
 	line.material_override = m
 	add_child(line)
 	line.look_at_from_position((a + b) / 2.0 + (b - a).normalized() * 0.4, b)
-	get_tree().create_timer(0.06).timeout.connect(func():
-		if is_instance_valid(line): line.queue_free())
+	get_tree().create_timer(0.06).timeout.connect(line.queue_free)
 
 func bot_shoot(bot: Node3D, dist: float) -> void:
 	if menu.visible or not offline(): return
@@ -269,7 +274,7 @@ func throw_grenade() -> void:
 	var forward := Vector3(-sin(camera_yaw), 0, -cos(camera_yaw))
 	bomb.position = player.position + Vector3(0, 1.5, 0) + forward * 0.4
 	bomb.velocity = forward * 13.0 + Vector3(0, clampf(6.5 - camera_pitch * 6.0, 2.0, 8.0), 0)
-	avatar.rotation.y = camera_yaw
+	aim_at(camera_yaw)
 	avatar.act("Punch_Cross", 0.5)
 	add_child(bomb)
 
@@ -297,7 +302,8 @@ func hurt(amount: float) -> void:
 		avatar.act("Death01", 4.0)
 
 func revive() -> void:
-	health = 100.0
+	health = MAX_HP
+	energy = MAX_EP
 	wanted = 0
 	dead_time = 0.0
 	avatar.busy = 0.0
@@ -350,9 +356,14 @@ func _physics_process(delta: float) -> void:
 			var take := mini(GUNS[gun][3] - ammo[gun], reserve[gun])
 			ammo[gun] += take
 			reserve[gun] -= take
-	if fire_held and gun == 2: punch_action()
+	if fire_held and (gun == 1 or gun == 2): punch_action()
 	hurt_time -= delta
-	if offline() and hurt_time <= 0.0: health = minf(100.0, health + 12.0 * delta)
+	if offline() and hurt_time <= 0.0: health = minf(MAX_HP, health + 24.0 * delta)
+	# online mein HP/EP server sambhalta hai; gire hue (knocked) par EP nahi chalti
+	if socket == null and health > 0.0 and health < MAX_HP and energy > 0.0 and get("knocked") != true:
+		var gain := minf(5.0 * delta, minf(energy, MAX_HP - health))
+		health += gain
+		energy -= gain
 	if wanted > 0:
 		wanted_time -= delta
 		if wanted_time <= 0.0: wanted = 0
@@ -361,7 +372,7 @@ func _physics_process(delta: float) -> void:
 		if t:
 			marker.visible = true
 			marker.position = t.position + Vector3(0, 2.5, 0)
-	var info := "HEALTH %d" % ceili(health)
+	var info := "HP %d   EP %d" % [ceili(health), ceili(energy)]
 	if gun > 0: info += "   %s  %s" % [GUNS[gun][0], "RELOAD..." if reload_time > 0.0 else str(ammo[gun])]
 	if wanted > 0: info += "\nWANTED " + "★".repeat(wanted)
 	hud.text = info

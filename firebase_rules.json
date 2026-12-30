@@ -1,4 +1,6 @@
 {"rules":{
+ "news":{".read":"auth != null"},
+ "guilds":{"$g":{".read":"auth != null","$u":{".write":"auth.uid === $u"}}},
  "codes":{"$c":{".read":"auth != null",".write":"auth != null && !data.exists() && newData.val() === auth.uid"}},
  "users":{".read":"auth != null",".indexOn":["kills"],"$u":{".write":"auth.uid === $u"}},
  "friends":{"$u":{".read":"auth.uid === $u","$o":{".write":"auth.uid === $u || (auth.uid === $o && (!newData.exists() || root.child('sent').child($u).child($o).exists()))"}}},

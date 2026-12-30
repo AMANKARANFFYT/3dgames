@@ -95,7 +95,7 @@ func kit_tail() -> Dictionary:  # body ban chuki hai, usi ki tail light rakhni h
 
 func kit() -> Dictionary:
 	tail = material(Color("d51d18"), 0.2, 0.2, 0.5)
-	return {"paint": material(paint_color, 0.22, 0.55), "black": material(Color("0e0f12"), 0.55), "glass": material(Color("16232f"), 0.05, 0.9),
+	return {"paint": material(paint_color, 0.14, 0.5), "black": material(Color("0e0f12"), 0.55), "glass": material(Color("16232f"), 0.05, 0.9),
 		"chrome": material(Color("d9dde3"), 0.18, 0.95), "lamp": material(Color("fff6dc"), 0.1, 0.1, 1.4), "white": material(Color("eef0f2"), 0.5)}
 
 func tube(radius: float, length: float, m: Material, pos: Vector3, parent: Node3D = self) -> MeshInstance3D:
@@ -624,6 +624,7 @@ func set_rider(look: int) -> void:
 	rider.look = look
 	on.add_child(rider)
 	rider.set_process(false)
+	rider.shade.hide()  # gaadi ke andar zameen wali parchhai nahi
 	rider.clip = "idle"
 	rider.mocap(1.0)
 	var skel: Skeleton3D = rider.target

@@ -347,7 +347,19 @@ func drive_to(target: Vector3, stop: float, delta: float) -> bool:
 	roll(Vector3(-sin(rotation.y), 0, -cos(rotation.y)), 12.0, delta)
 	return false
 
+var engine: AudioStreamPlayer
+
 func _physics_process(delta: float) -> void:
+	var mine: bool = world != null and world.driving == self and not world.menu.visible
+	if mine and engine == null:
+		engine = AudioStreamPlayer.new()
+		engine.stream = preload("res://scripts/sfx.gd").get_sound("engine")
+		engine.volume_db = -14.0
+		add_child(engine)
+	if engine != null and mine != engine.playing:
+		if mine: engine.play()
+		else: engine.stop()
+	if mine: engine.pitch_scale = 0.8 + absf(speed) / 14.0
 	if world and world.driving != self:
 		if ai:
 			if visible and not world.menu.visible: drive_traffic(delta)

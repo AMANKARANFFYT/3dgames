@@ -77,14 +77,33 @@ func card(title: String, text: String) -> HBoxContainer:
 func pay(amount: int) -> void:
 	game.cash += amount
 	game.keep("game", "cash", game.cash)
-	game.cash_chip.text = "₹ %d" % game.cash
+	game.cash_chip.text = "%d Coins" % game.cash
+
+const CODES := {"IGARENA100": 100, "AMANKARAN500": 500}
+
+func redeem_row() -> void:
+	var line := card("REDEEM CODE", "Code likho aur coins lo.")
+	var box := LineEdit.new()
+	box.custom_minimum_size = Vector2(200, 46)
+	line.add_child(box)
+	var go := button("REDEEM", true)
+	go.pressed.connect(func():
+		var c := box.text.strip_edges().to_upper()
+		if not CODES.has(c) or game.pref("redeem", c, false):
+			go.text = "GALAT / USED"
+			return
+		game.keep("redeem", c, true)
+		pay(CODES[c])
+		go.text = "+%d Coins" % CODES[c])
+	line.add_child(go)
 
 func mail_page() -> void:
+	redeem_row()
 	var today := Time.get_date_string_from_system()
 	for m in [["day" + today, "Roz ka tohfa", "Aaj ka inaam le lo.", 100], ["welcome", "IG ARENA mein swagat", "Shuruaat ka tohfa.", 500], ["bundles", "Naye bundle aa gaye", "STYLE mein jaakar pehno.", 200]]:
 		var line := card(m[1], m[2])
 		var done: bool = game.pref("mail", m[0], false)
-		var b := button("MIL GAYA ✓" if done else "LO ₹%d" % m[3], not done)
+		var b := button("MIL GAYA ✓" if done else "LO %d Coins" % m[3], not done)
 		b.disabled = done
 		b.pressed.connect(func():
 			if game.pref("mail", m[0], false): return
@@ -102,6 +121,7 @@ func mail_page() -> void:
 	body.add_child(all)
 
 func guild_page() -> void:
+	online_guild()
 	var points: int = game.pref("guild", "points", 0)
 	var tone: int = game.pref("guild", "tone", 0)
 	var level: int = points / 500 + 1
@@ -151,6 +171,65 @@ func guild_page() -> void:
 			draw_page.call_deferred())
 		tags.add_child(b)
 
+# asli online guild: ek hi naam likhne wale ek guild mein
+func online_guild() -> void:
+	var net = game.get_node_or_null("Friends")
+	var line := card("ONLINE GUILD", "Guild ka code likho (a-z, 0-9). Dost wahi code likhein.")
+	(line.get_child(0) as Label).custom_minimum_size = Vector2(300, 0)
+	var box := LineEdit.new()
+	box.custom_minimum_size = Vector2(200, 46)
+	box.max_length = 16
+	box.text = str(game.pref("guild", "online", ""))
+	line.add_child(box)
+	var join := button("JUDO", true)
+	line.add_child(join)
+	var leave := button("CHHODO", false)
+	line.add_child(leave)
+	var list := Label.new()
+	list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.custom_minimum_size = Vector2(740, 0)
+	body.add_child(list)
+	join.pressed.connect(func():
+		var key := ""
+		for c in box.text.to_lower():
+			if c in "abcdefghijklmnopqrstuvwxyz0123456789": key += c
+		if key.length() < 3:
+			list.text = "Kam se kam 3 akshar ka code daalo"
+			return
+		var old := str(game.pref("guild", "online", ""))
+		if old != "" and old != key: await leave_guild(net, old)
+		game.keep("guild", "online", key)
+		show_members(net, key, list))
+	leave.pressed.connect(func():
+		await leave_guild(net, str(game.pref("guild", "online", "")))
+		game.keep("guild", "online", "")
+		if is_instance_valid(list): list.text = "Guild chhod diya")
+	if box.text != "": show_members(net, box.text, list)
+
+func leave_guild(net, key: String) -> void:
+	if net and key != "" and await net.login(): await net.db(HTTPClient.METHOD_DELETE, "guilds/%s/%s" % [key, net.uid])
+
+func show_members(net, key: String, list: Label) -> void:
+	list.text = "Jod rahe hain..."
+	if not net or not net.ready_to_use() or not await net.login():
+		if is_instance_valid(list): list.text = "Internet ya Firebase nahi mila"
+		return
+	await net.db(HTTPClient.METHOD_PUT, "guilds/%s/%s" % [key, net.uid], {"name": game.name_tag.text.left(14)})
+	var r: Array = await net.db(HTTPClient.METHOD_GET, "guilds/" + key)
+	if not is_instance_valid(list): return
+	if not r[1] is Dictionary:
+		list.text = "Guild nahi khula (Firebase rules update karo)"
+		return
+	var names := []
+	for member in r[1].values():
+		if member is Dictionary: names.append(str(member.get("name", "?")).left(14))
+	list.text = "Members (%d): %s" % [names.size(), ", ".join(names)]
+
 func news_page() -> void:
 	for n in NEWS:
 		card(n[0], n[1])
+	var net = game.get_node_or_null("Friends")
+	if net == null or not net.ready_to_use() or not await net.login(): return
+	var r: Array = await net.db(HTTPClient.METHOD_GET, "news")
+	if tab != "news" or r[0] != 200 or not r[1] is Dictionary: return
+	for v in r[1].values(): card("ONLINE NEWS", str(v))

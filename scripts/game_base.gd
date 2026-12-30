@@ -33,6 +33,8 @@ var jump_held := false
 var touch_id := -1
 var look_id := -1
 var camera_yaw := 0.0
+var aim_left := 0.0  # itne second character nishane ki taraf hi rahega (chalte hue bhi)
+var aim_yaw := 0.0
 var camera_pitch := 0.25
 var camera_ready := false
 var joystick_knob: Control
@@ -223,7 +225,7 @@ func punch_action() -> void:
 			target = npc
 	if target:  # saamne ki taraf mudo
 		var d := target.position - player.position
-		avatar.rotation.y = atan2(-d.x,-d.z)
+		aim_at(atan2(-d.x,-d.z))
 		target.body.rotation.y = atan2(d.x,d.z)
 		target.hit()
 	punch_side = not punch_side
@@ -237,6 +239,10 @@ func drive(delta: float, move: Vector2) -> void:
 	avatar.rotation.y = driving.rotation.y
 	if look_id == -1 and absf(driving.speed) > 1.0:
 		camera_yaw = lerp_angle(camera_yaw, driving.rotation.y, minf(1.0,delta*3.0))
+func aim_at(yaw: float) -> void:
+	aim_yaw = yaw
+	aim_left = 0.8
+	avatar.rotation.y = yaw
 func jump_action() -> void:
 	if driving: return
 	if player.is_on_floor(): player.velocity.y=7.0 if get("br") == true else 5.5
@@ -247,18 +253,25 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("ui_accept"): jump_action()
 	if move.length()>1: move=move.normalized()
 	punch_wait -= delta
+	aim_left -= delta
 	car_button.visible = not menu.visible and (driving != null or nearest_car() != null)
 	if driving:
 		drive(delta,move)
 		update_camera(delta)
 		return
 	var big: bool = get("br") == true  # BR island door aur bada hai
-	var speed := 1.0 if avatar.crouching else ((7.8 if big else 6.0) if running else (3.2 if big else 2.2))
+	var speed := gait_speed(move.length(), big)
 	var forward := Vector3(-sin(camera_yaw),0,-cos(camera_yaw))
 	var right := Vector3(cos(camera_yaw),0,-sin(camera_yaw))
-	var direction := right*move.x-forward*move.y
-	player.velocity.x=move_toward(player.velocity.x,direction.x*speed,18.0*delta)
-	player.velocity.z=move_toward(player.velocity.z,direction.z*speed,18.0*delta)
+	var direction := (right*move.x-forward*move.y).normalized() if move.length() > 0.12 else Vector3.ZERO
+	# asli insaan jaisa: dheere raftaar pakadna, thoda jaldi rukna
+	var flat := Vector2(player.velocity.x, player.velocity.z)
+	var wanted := Vector2(direction.x, direction.z) * speed
+	var rate := 8.0 if wanted.length() > flat.length() else 13.0
+	if not player.is_on_floor(): rate = 4.0
+	flat = flat.move_toward(wanted, rate*delta)
+	player.velocity.x = flat.x
+	player.velocity.z = flat.y
 	if not player.is_on_floor(): player.velocity.y-=15.0*delta
 	player.move_and_slide()
 	step_up(direction)
@@ -266,7 +279,8 @@ func _physics_process(delta: float) -> void:
 	var edge := Island.HALF + 45.0 if big else 78.0
 	player.position.x=clampf(player.position.x,mid-edge,mid+edge)
 	player.position.z=clampf(player.position.z,-edge,edge)
-	if direction.length()>0.1: avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-direction.x,-direction.z),minf(1.0,delta*12.0))
+	if aim_left > 0.0: avatar.rotation.y = aim_yaw
+	elif direction.length()>0.1: avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-direction.x,-direction.z),minf(1.0,delta*9.0))
 	# samundar mein gir gaye to kinare par wapas
 	if big and player.position.y < -3.0 and player.position.y > -20.0:
 		var x := clampf(player.position.x, mid - Island.HALF + 8.0, mid + Island.HALF - 8.0)
@@ -274,6 +288,12 @@ func _physics_process(delta: float) -> void:
 		player.position = Vector3(x, Island.height(x, z) + 0.5, z)
 		player.velocity = Vector3.ZERO
 	update_camera(delta)
+# joystick halka = tehelna, poora = jog, RUN = sprint. BR island bada hai, isliye wahan thoda tez.
+func gait_speed(push: float, big: bool) -> float:
+	if avatar.crouching: return 0.9
+	if running: return 6.5 if big else 4.8
+	if push < 0.75: return lerpf(0.9, 1.8 if big else 1.4, clampf((push-0.12)/0.6, 0.0, 1.0))
+	return 4.2 if big else 3.2
 # seedhi, chabutra, chhoti deewar: bina jump ke upar chadh jao
 func step_up(wish: Vector3) -> void:
 	if wish.length() < 0.1 or not player.is_on_wall() or not player.is_on_floor(): return
@@ -290,7 +310,7 @@ func step_up(wish: Vector3) -> void:
 	if landing.y > player.global_position.y + 0.04: player.global_position = landing
 func update_camera(delta: float) -> void:
 	var head := player.position+Vector3(0,1.5,0)
-	var far: float = driving.cam_dist if driving else 4.6
+	var far: float = driving.cam_dist if driving else 4.0
 	var offset := Vector3(sin(camera_yaw)*cos(camera_pitch),sin(camera_pitch),cos(camera_yaw)*cos(camera_pitch))*far
 	var spot := head+offset
 	var query := PhysicsRayQueryParameters3D.create(head,spot,1)
@@ -407,7 +427,7 @@ func menu_button(parent: Node, text: String, action: Callable) -> void:
 func apply_quality() -> void:
 	get_meta("sun").shadow_enabled = high_quality
 	var env: Environment = get_meta("world_environment").environment
-	env.adjustment_contrast = 1.08 if high_quality else 1.05
+	env.adjustment_contrast = 1.02 if high_quality else 1.05
 	env.fog_density = 0.0018 if high_quality else 0.0025
 	get_viewport().msaa_3d = Viewport.MSAA_2X if high_quality else Viewport.MSAA_DISABLED
 	get_viewport().scaling_3d_scale = 1.0 if high_quality else 0.65
@@ -426,6 +446,20 @@ func server_url(text: String) -> String:
 	for pair in [["https://", "wss://"], ["http://", "ws://"], ["wss://", "wss://"], ["ws://", "ws://"]]:
 		if u.to_lower().begins_with(pair[0]): return pair[1] + u.substr(pair[0].length())
 	return "wss://" + u
+var retries := 0
+
+# connection toot jaye to 3 baar khud jodne ki koshish
+func reconnect() -> void:
+	retries -= 1
+	socket.close()
+	for id in others: others[id].node.queue_free()
+	others.clear()
+	join_sent = false
+	my_id = 0
+	connect_time = 0.0
+	socket = WebSocketPeer.new()
+	socket.connect_to_url(server_url(url_box.text))
+
 func join_online() -> void:
 	if url_box.text.strip_edges()=="":
 		status.text="Pehle server link daalo"
@@ -445,6 +479,7 @@ func join_online() -> void:
 func disconnect_online(reason: String) -> void:
 	if socket: socket.close()
 	socket = null
+	retries = 0
 	join_sent = false
 	my_id = 0
 	connect_time = 0.0
@@ -472,6 +507,10 @@ func _process(delta: float) -> void:
 			disconnect_online("Server jawab nahi de raha. Link check karo.")
 			return
 	if state == WebSocketPeer.STATE_CLOSED:
+		if retries > 0:
+			status.text = "Connection toota, dobara jod rahe hain..."
+			reconnect()
+			return
 		disconnect_online("Connection toot gaya. Dobara ROOM MEIN JUDO dabao.")
 		return
 	if state != WebSocketPeer.STATE_OPEN: return
@@ -496,6 +535,7 @@ func handle(m) -> void:
 	if typeof(m) != TYPE_DICTIONARY: return
 	match m.get("t",""):
 		"welcome":
+			retries = 3
 			my_id = int(m.id)
 			status.text = ""
 			menu.hide()
@@ -551,8 +591,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
 		if event.index==touch_id: update_stick(event.position)
 		elif event.index==look_id:
-			camera_yaw-=event.relative.x*0.008
-			camera_pitch=clampf(camera_pitch+event.relative.y*0.006,-0.15,0.85)
+			camera_yaw-=event.relative.x*0.008*look_scale()
+			camera_pitch=clampf(camera_pitch+event.relative.y*0.006*look_scale(),-0.15,0.85)
 
 func stick_zone(pos: Vector2) -> bool:
 	var size := get_viewport().get_visible_rect().size
@@ -572,3 +612,6 @@ func update_stick(pos: Vector2) -> void:
 func over_action_button(pos: Vector2) -> bool:
 	var size=get_viewport().get_visible_rect().size
 	return Rect2(size-Vector2(220,305),Vector2(100,100)).has_point(pos) or Rect2(size-Vector2(335,120),Vector2(190,120)).has_point(pos) or Rect2(size-Vector2(145,260),Vector2(145,260)).has_point(pos) or Rect2(size-Vector2(140,size.y),Vector2(140,80)).has_point(pos)
+
+func look_scale() -> float:
+	return 1.0

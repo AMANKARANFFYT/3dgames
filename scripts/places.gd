@@ -94,10 +94,15 @@ func apply_quality() -> void:
 	super.apply_quality()
 	var env: Environment = get_meta("world_environment").environment
 	env.glow_enabled = high_quality
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.35
-	env.adjustment_saturation = 1.06 if high_quality else 1.04
+	env.glow_intensity = 0.65
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.5
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES if high_quality else Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 6.0 if high_quality else 2.0
+	env.tonemap_exposure = 1.18 if high_quality else 1.0
+	env.adjustment_saturation = 1.1 if high_quality else 1.04
+	RenderingServer.directional_shadow_atlas_set_size(4096 if high_quality else 2048, true)
+	get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_8X if high_quality else Viewport.ANISOTROPY_2X
 
 # ---------- naye log ----------
 func look_of(key: String) -> int:

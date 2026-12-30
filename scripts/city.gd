@@ -160,8 +160,8 @@ func make_materials() -> void:
 	windows("brick", Color("a8563c"), Color("31506e"), Vector2i(30,40), Vector2i(17,12), 0.9)
 	windows("stone", Color("d8cbb2"), Color("3a5d7a"), Vector2i(36,38), Vector2i(14,13), 0.85)
 	windows("glass", Color("9fb0bd"), Color("2f6690"), Vector2i(56,52), Vector2i(4,6), 0.35)
-	mat("road", Color("4a4a4e"), 0.9)
-	surface("road", "asphalt", 5.0, 0.8)
+	mat("road", Color("5c5a58"), 0.78)
+	surface("road", "asphalt", 4.0, 0.8)
 	mat("grass", Color("5f9436"), 0.95)
 	surface("grass", "grass", 4.0, 0.8)
 	mat("walk", Color("b4afa6"), 0.85)
@@ -170,8 +170,8 @@ func make_materials() -> void:
 	surface("wood", "wood", 1.6)
 	decal("winframe", "winframe.png", true)
 	decal("door", "door.jpg")
-	mat("white", Color("d6d2c8"))
-	mat("yellow", Color("e3b341"))
+	mat("white", Color("b9b6ad"), 0.7)
+	mat("yellow", Color("c99a32"), 0.7)
 	mat("dark", Color("24262b"), 0.6)
 	mat("roof", Color("77757a"))
 	mat("metal", Color("c3c8ce"), 0.3, 0.8)
@@ -227,7 +227,7 @@ shader_type sky;
 uniform float night = 0.0;
 uniform float dusk = 0.0;
 uniform vec3 sky_low = vec3(0.68,0.82,0.96);
-uniform vec3 sky_top = vec3(0.10,0.30,0.68);
+uniform vec3 sky_top = vec3(0.07,0.24,0.62);
 uniform vec3 sky_floor = vec3(0.42,0.40,0.36);
 uniform float cloud = 1.0;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -266,13 +266,15 @@ void sky(){
 	env.background_mode = Environment.BG_SKY
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color(0.72, 0.70, 0.68)
+	env.ambient_light_sky_contribution = 0.55
+	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 2.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.08
+	env.adjustment_contrast = 1.02
 	env.fog_enabled = true
 	env.fog_light_color = Color("a9c5e5")
 	env.fog_density = 0.0018
@@ -283,15 +285,15 @@ void sky(){
 	root.set_meta("world_environment", we)
 	root.set_meta("sky", sm)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40,-35,0)
-	sun.light_color = Color("fff1d8")
-	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-34,-38,0)
+	sun.light_color = Color("ffe8c4")
+	sun.light_energy = 1.6
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 60.0
 	root.add_child(sun)
 	root.set_meta("sun", sun)
 

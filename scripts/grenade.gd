@@ -6,6 +6,7 @@ const RADIUS := 8.0
 var game: Node
 var velocity := Vector3.ZERO
 var fuse := 2.0
+var remote := false  # doosre khiladi ka: sirf dhamaka dikhao
 
 func _ready() -> void:
 	var m := MeshInstance3D.new()
@@ -31,7 +32,7 @@ func _physics_process(delta: float) -> void:
 	if fuse <= 0.0: boom()
 
 func boom() -> void:
-	game.explode(position)
+	if not remote: game.explode(position)
 	Sfx.play(game, "boom", -2.0)
 	var blast := MeshInstance3D.new()
 	var ball := SphereMesh.new()
