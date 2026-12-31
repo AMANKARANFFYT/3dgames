@@ -1,6 +1,7 @@
 extends "res://scripts/hud.gd"
-# Khuli duniya: missions, cash, traffic, police car chase, din-raat
-const DAY_LENGTH := 240.0  # poora din-raat: 4 minute
+# Khuli duniya: missions, cash, traffic, police car chase, hamesha din
+const SUN_PITCH := -30.0
+const SunFlare := preload("res://scripts/sunflare.gd")
 const PLACES := [["Stadium gali", Vector3(0,0,42)], ["Purana bazaar", Vector3(-42,0,0)], ["Station", Vector3(42,0,0)], ["Uttar chowk", Vector3(0,0,-42)]]
 var traffic := []
 var cash := 0
@@ -11,7 +12,6 @@ var kills := 0
 var cash_label: Label
 var mission_label: Label
 var beacon: MeshInstance3D
-var clock := 40.0
 var night := -1.0
 var pools: MeshInstance3D
 var headlight: SpotLight3D
@@ -53,6 +53,10 @@ func _ready() -> void:
 	headlight.light_color = Color(1.0, 0.95, 0.82)
 	headlight.visible = false
 	add_child(headlight)
+	var sun_flare := SunFlare.new()
+	sun_flare.game = self
+	layer.add_child(sun_flare)
+	layer.move_child(sun_flare, 0)
 	next_mission(0)
 
 func make_beacon() -> void:
@@ -149,33 +153,25 @@ func update_mission() -> void:
 			mission_label.text = "GANG: 2 gunde girao (%d/2)  1500 Coins" % kills
 			if kills >= 2: reward(1500)
 
-func daylight(delta: float) -> void:
-	clock += delta
-	var angle := clock / DAY_LENGTH * TAU
-	# 0 = din, 1 = raat
-	var next := smoothstep(-0.25, 0.35, -sin(angle))
-	if get("br") == true: next = 0.0  # match mein andhera nahi
-	if absf(next - night) < 0.01: return
-	night = next
-	var dusk := clampf(1.0 - absf(night - 0.45) * 2.4, 0.0, 1.0)
+# hamesha din: raat band, saaf chamakta sooraj
+func daylight(_delta: float) -> void:
+	if night == 0.0: return
+	night = 0.0
 	var sun: DirectionalLight3D = get_meta("sun")
-	sun.light_color = Color("ffe8c4").lerp(Color("ff9350"), dusk).lerp(Color("7f9ee0"), maxf(0.0, night - 0.6) * 2.5)
-	sun.light_energy = lerpf(1.6, 0.22, night)
-	sun.rotation_degrees.x = lerpf(-34.0, -18.0, dusk) if night < 0.8 else -55.0
+	sun.light_color = Color("fff0d4")
+	sun.light_energy = 1.65
+	sun.rotation_degrees.x = SUN_PITCH
 	var env: Environment = get_meta("world_environment").environment
-	env.ambient_light_color = Color(0.72, 0.70, 0.68).lerp(Color(0.46, 0.52, 0.68), night)
-	env.ambient_light_sky_contribution = 0.55 - night * 0.4
-	env.ambient_light_energy = lerpf(1.0, 0.9, night)
-	env.fog_light_color = Color(get_meta("day_fog", Color("a9c5e5"))).lerp(Color("e89a70"), dusk).lerp(Color("141c33"), night)
-	get_meta("sky").set_shader_parameter("night", night)
-	get_meta("sky").set_shader_parameter("dusk", dusk)
+	env.ambient_light_color = Color(0.72, 0.70, 0.68)
+	env.ambient_light_sky_contribution = 0.55
+	env.ambient_light_energy = 1.0
+	env.fog_light_color = get_meta("day_fog", Color("a9c5e5"))
+	get_meta("sky").set_shader_parameter("night", 0.0)
+	get_meta("sky").set_shader_parameter("dusk", 0.0)
 	for name in ["bulb", "warm"]:
 		var m: StandardMaterial3D = get_meta(name)
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.82, 0.5)
-		m.emission_energy_multiplier = night * (3.0 if name == "bulb" else 0.9)
-	pools.visible = night > 0.3
-	pools.material_override.albedo_color.a = night
+		m.emission_enabled = false
+	pools.visible = false
 
 func _physics_process(delta: float) -> void:
 	daylight(delta)

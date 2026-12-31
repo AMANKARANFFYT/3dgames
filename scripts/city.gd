@@ -226,8 +226,8 @@ func sky() -> void:
 shader_type sky;
 uniform float night = 0.0;
 uniform float dusk = 0.0;
-uniform vec3 sky_low = vec3(0.68,0.82,0.96);
-uniform vec3 sky_top = vec3(0.07,0.24,0.62);
+uniform vec3 sky_low = vec3(0.66,0.82,0.97);
+uniform vec3 sky_top = vec3(0.05,0.23,0.64);
 uniform vec3 sky_floor = vec3(0.42,0.40,0.36);
 uniform float cloud = 1.0;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -235,25 +235,49 @@ float noise(vec2 p){
 	vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
 	return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y);
 }
+float fbm(vec2 p, int steps){
+	float n = 0.0; float a = 0.5;
+	for (int i = 0; i < steps; i++) { n += a*noise(p); p = p*2.13 + vec2(1.7,9.2); a *= 0.5; }
+	return n;
+}
 void sky(){
 	float h = clamp(EYEDIR.y, 0.0, 1.0);
-	vec3 col = mix(sky_low, sky_top, pow(h, 0.55));
+	vec3 col = mix(sky_low, sky_top, pow(h, 0.52));
+	float d = 0.0;
+	if (LIGHT0_ENABLED) d = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
+	// sooraj ke paas aasman garam aur ujla
+	col = mix(col, vec3(1.0,0.93,0.79), pow(d, 5.0) * 0.32 * (1.0 - h*0.6));
+	col = mix(col, mix(sky_low, vec3(1.0), 0.4), pow(1.0 - h, 9.0) * 0.65);
+	float m = 0.0;
 	if (EYEDIR.y > 0.02 && cloud > 0.0) {
-		vec2 uv = EYEDIR.xz / (EYEDIR.y + 0.18) * 1.6;
-		float n = 0.0; float a = 0.5;
-		for (int i = 0; i < 5; i++) { n += a*noise(uv); uv *= 2.1; a *= 0.5; }
-		float m = smoothstep(0.46, 0.80, n) * smoothstep(0.02, 0.2, EYEDIR.y) * cloud;
-		vec3 puff = mix(vec3(1.0, 0.98, 0.95), vec3(0.66, 0.72, 0.82), smoothstep(0.62, 0.88, n));
-		col = mix(col, puff, m);
+		vec2 uv = EYEDIR.xz / (EYEDIR.y + 0.18) * 1.5;
+		float n = fbm(uv, 5);
+		m = smoothstep(0.48, 0.76, n) * smoothstep(0.02, 0.2, EYEDIR.y) * cloud;
+		if (m > 0.0) {
+			// sooraj ki taraf wala kinara roshan, neeche ka hissa halka neela
+			float lit = clamp((fbm(uv, 3) - fbm(uv + LIGHT0_DIRECTION.xz*0.22, 3))*3.5 + 0.62, 0.0, 1.0);
+			vec3 puff = mix(vec3(0.63,0.70,0.83), vec3(1.06,1.02,0.95), lit);
+			puff += vec3(1.0,0.82,0.55) * pow(d, 12.0) * (1.0 - smoothstep(0.55, 0.8, n)) * 0.9;
+			col = mix(col, puff, m);
+		}
 	}
 	if (EYEDIR.y < 0.0) col = mix(sky_low, sky_floor, clamp(-EYEDIR.y*6.0,0.0,1.0));
-	if (LIGHT0_ENABLED && EYEDIR.y > 0.0) {
-		float d = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-		col += LIGHT0_COLOR * (pow(d, 8.0) * 0.12 + pow(d, 200.0) * 0.35 + smoothstep(0.9993, 0.9996, d) * 2.0) * (1.0 - night);
+	if (LIGHT0_ENABLED && EYEDIR.y > -0.02) {
+		float cover = 1.0 - m*0.72;
+		col += vec3(1.0,0.84,0.55) * (pow(d, 10.0)*0.14 + pow(d, 90.0)*0.34 + pow(d, 700.0)*1.1) * cover;
+		if (!AT_CUBEMAP_PASS && d > 0.9) {
+			col += vec3(1.0,0.95,0.80) * smoothstep(0.99955, 0.99975, d) * 9.0 * cover;
+			// kirne
+			vec3 side = normalize(cross(LIGHT0_DIRECTION, vec3(0.0,1.0,0.0)));
+			vec3 up = cross(side, LIGHT0_DIRECTION);
+			float a = atan(dot(EYEDIR, up), dot(EYEDIR, side));
+			float rays = pow(abs(sin(a*6.0 + sin(a*3.0)*1.6)), 8.0) + 0.6*pow(abs(sin(a*11.0 + 2.0)), 14.0);
+			col += vec3(1.0,0.86,0.55) * rays * pow(d, 130.0) * 0.55 * cover;
+		}
 	}
 	col = mix(col, vec3(1.0,0.48,0.30), dusk * pow(1.0 - h, 3.0));
 	col = mix(col, mix(vec3(0.07,0.10,0.20), vec3(0.01,0.02,0.07), h), night);
-	if (EYEDIR.y > 0.05) col += vec3(step(0.996, hash(floor(EYEDIR.xz / (EYEDIR.y + 0.4) * 190.0)))) * night * night;
+	if (EYEDIR.y > 0.05 && night > 0.0) col += vec3(step(0.996, hash(floor(EYEDIR.xz / (EYEDIR.y + 0.4) * 190.0)))) * night * night;
 	COLOR = col;
 }
 """
@@ -285,9 +309,9 @@ void sky(){
 	root.set_meta("world_environment", we)
 	root.set_meta("sky", sm)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-34,-38,0)
-	sun.light_color = Color("ffe8c4")
-	sun.light_energy = 1.6
+	sun.rotation_degrees = Vector3(-30,-38,0)
+	sun.light_color = Color("fff0d4")
+	sun.light_energy = 1.65
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.0
 	sun.shadow_enabled = true

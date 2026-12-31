@@ -17,7 +17,7 @@ const HILLS := [[-260, -400, 44, 96], [-120, -456, 32, 78], [70, -464, 46, 94], 
 	[-800, -780, 130, 140], [-450, -850, 90, 110], [200, -860, 140, 140], [640, -800, 110, 130], [850, -620, 100, 120],
 	[-850, -80, 80, 100], [830, 180, 76, 100], [-830, 640, 60, 100], [800, 700, 70, 110]]
 const PLACES := [["SHEHER", 0, 0], ["HIMGIRI", -40, -344], ["REGISTAN", -344, -76], ["LAL QILA", -190, -200], ["BHARAT DWAR", 0, 152],
-	["SAFED MAHAL", 210, 256], ["SMRITI MAHAL", -200, 266], ["HAWAI ADDA", 330, -96], ["BANDARGAH", 36, 916], ["MANDIR", 200, -268],
+	["TAJ MAHAL", 210, 256], ["SMRITI MAHAL", -200, 266], ["HAWAI ADDA", 330, -96], ["BANDARGAH", 36, 916], ["MANDIR", 200, -268],
 	["KHET GAON", -336, 280], ["GODAM", 384, 140],
 	["CHANDNI CHOWK", -110, 90], ["BAZAAR", 90, 100], ["JUNGLE CAMP", -290, -250], ["PAHADI BASTI", 270, -300], ["NADI GHAT", 50, 230],
 	["STATION", 260, -170], ["PURANA GAON", -250, 70], ["CHAI NAGAR", -90, -140], ["TALAB", -80, 310], ["PAKKA TOLA", 310, 330],
@@ -27,7 +27,7 @@ const PLACES := [["SHEHER", 0, 0], ["HIMGIRI", -40, -344], ["REGISTAN", -344, -7
 	["HARIYALI", -700, 420], ["MOTI JHEEL", 720, 470], ["DOOR DARAZ", -380, 760], ["SAMUNDAR GANJ", 480, 790]]
 const FIRST_VILLAGE := 12   # PLACES mein yahan se chhote gaon shuru
 # jagah ke neeche zameen samtal: [x, z, radius]
-const PADS := [[0, 0, 56], [-40, -344, 34], [-364, -82, 38], [-190, -200, 34], [0, 152, 20], [210, 254, 34], [-200, 265, 34],
+const PADS := [[0, 0, 56], [-40, -344, 34], [-364, -82, 38], [-190, -224, 78], [0, 152, 24], [210, 310, 88], [-104, -74, 26], [-200, 265, 34],
 	[317, -96, 46], [351, -96, 30], [351, -158, 24], [351, -32, 24], [36, 920, 32], [200, -268, 24], [-336, 280, 36], [385, 139, 26],
 	[-110, 90, 34], [90, 100, 34], [-290, -250, 34], [270, -300, 34], [50, 230, 34], [260, -170, 34], [-250, 70, 34], [-90, -140, 34],
 	[-80, 310, 34], [310, 330, 34],
@@ -47,11 +47,15 @@ const ROADS := [
 	[-520, 80, -500, -430, -180, -500, -40, -340],
 	[500, 10, 460, -420, 200, -246],
 	[36, 420, 36, 560, 36, 900],
+	[210, 222, 282, 248, 282, 398, 210, 398, 210, 384],
 	[-430, 500, -700, 420, -760, -180, -620, -760, -180, -500],
 	[-180, -500, 430, -700, 740, -250, 500, 10, 720, 470, 480, 790, 36, 900, -380, 760, -430, 500]]
 const RIVER := [180, -960, 150, -720, 124, -480, 112, -300, 132, -140, 124, 0, 136, 100, 84, 260, 124, 380, 156, 480, 170, 720, 190, 960]
 
 const Trees = preload("res://scripts/trees.gd")
+const Monuments = preload("res://scripts/monuments.gd")
+# imaaraton ka aangan: yahan ped, ghar, petiyan nahi
+const GROUNDS := [Rect2(158, 234, 104, 152), Rect2(-251, -274, 122, 100), Rect2(-119, -96, 30, 40), Rect2(-16, 143, 32, 18)]
 const PLANTS := {
 	"broad_a": preload("res://assets/plants/broad_a.gltf"), "broad_b": preload("res://assets/plants/broad_b.gltf"),
 	"palm": preload("res://assets/plants/palm.gltf"), "pine": preload("res://assets/plants/pine.gltf"),
@@ -70,6 +74,9 @@ var mats := {}
 var batches := {}
 var bodies := {}
 var plant_spots := {}
+var far_view := false     # bade smarak door se bhi dikhen
+var units := {}          # baar-baar lagne wale 3D hisse (khidki, gamla)
+var unit_spots := {}
 var box_arrays: Array = []
 var quad_arrays: Array = []
 var rng := RandomNumberGenerator.new()
@@ -181,6 +188,8 @@ static func chart() -> ImageTexture:
 			if river(x, z) < 6.5: c = Color(0.12, 0.45, 0.56)
 			if road_distance(x, z) < 3.6: c = Color(0.62, 0.6, 0.55)
 			img.set_pixel(ix, iz, c)
+	for rect: Rect2 in GROUNDS.slice(0, 2):  # Taj Mahal aur Lal Qila ke bageeche
+		img.fill_rect(Rect2i(Vector2i((rect.position + Vector2(HALF, HALF)) / cell), Vector2i(rect.size / cell)), Color(0.3, 0.55, 0.22))
 	for rect: Rect2 in solids:
 		img.fill_rect(Rect2i(Vector2i((rect.position + Vector2(HALF, HALF)) / cell), Vector2i(rect.size / cell) + Vector2i.ONE), Color(0.74, 0.34, 0.24))
 	chart_cache = ImageTexture.create_from_image(img)
@@ -238,6 +247,22 @@ func make_materials() -> void:
 	mat("blue", Color("2c6fa8"), "", 1.0, 0.5)
 	mat("green", Color("3f7a4c"), "", 1.0, 0.5)
 	mat("orange", Color("c8622a"), "", 1.0, 0.5)
+	mat("marble", Color.WHITE, "marble", 4.0, 0.32)
+	mat("marble_shade", Color(0.74, 0.74, 0.77), "marble", 4.0, 0.45)
+	mat("redstone", Color.WHITE, "redstone", 3.2, 0.82)
+	mat("red_shade", Color(0.52, 0.46, 0.46), "redstone", 3.2, 0.9)
+	mat("sand_shade", Color("8a6c46"), "plaster", 4.0)
+	mat("lawn", Color.WHITE, "lawn", 4.0)
+	mat("inlay", Color("2a2d34"), "", 1.0, 0.3)
+	mat("doorway", Color("261a11"), "", 1.0, 0.7)
+	mat("pool", Color("1d6f96"), "", 1.0, 0.03).metallic = 0.45
+	mat("cypress", Color("1f4c24"), "", 1.0, 0.9)
+	mat("saffron", Color("ff9933"), "", 1.0, 0.7)
+	mat("flag_white", Color("f4f4f4"), "", 1.0, 0.7)
+	mat("flag_green", Color("138808"), "", 1.0, 0.7)
+	mat("chakra", Color("0b1f7a"), "", 1.0, 0.7)
+	mat("glass", Color("35607f"), "", 1.0, 0.06).metallic = 0.7
+	mat("frame", Color("f1ede2"), "", 1.0, 0.6)
 	decal("window", "window.jpg")
 	decal("door", "door.jpg")
 	decal("winframe", "winframe.png", true)
@@ -246,9 +271,9 @@ func make_materials() -> void:
 func push(arrays: Array, at: Transform3D, id: String) -> void:
 	var cx := floori((at.origin.x - ORIGIN.x) / CHUNK)
 	var cz := floori(at.origin.z / CHUNK)
-	var key := "%s|%d|%d" % [id, cx, cz]
+	var key := "%s|%d|%d|%s" % [id, cx, cz, far_view]
 	if not batches.has(key):
-		batches[key] = {"id": id, "v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedVector2Array(), "i": PackedInt32Array()}
+		batches[key] = {"id": id, "far": far_view, "v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedVector2Array(), "i": PackedInt32Array()}
 	var g: Dictionary = batches[key]
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -374,14 +399,27 @@ func house(x: float, z: float, wide: float, deep: float, wall: String, roof: Str
 		box(p + Vector3(s * (door + side) / 2.0, high / 2.0, deep / 2.0), Vector3(side, high, 0.3), wall, true)
 		box(p + Vector3(s * door / 2.0, 1.3, deep / 2.0 + 0.02), Vector3(0.14, 2.6, 0.38), "wood")
 	box(p + Vector3(0, high - 0.3, deep / 2.0), Vector3(door, 0.6, 0.3), wall, true)
-	# khidkiyan: bahar aur andar dono taraf
+	# khidkiyan: sheeshe door se bhi dikhen, 3D chaukhat aur palle paas se
+	for w in [[Vector3(-(door + side) / 2.0, 0, deep / 2.0), 0.0, 1.3], [Vector3((door + side) / 2.0, 0, deep / 2.0), 0.0, 1.3],
+			[Vector3(0, 0, -deep / 2.0), PI, 1.4], [Vector3(wide / 2.0, 0, 0), PI / 2.0, 1.4], [Vector3(-wide / 2.0, 0, 0), -PI / 2.0, 1.4]]:
+		var b := Basis(Vector3.UP, w[1])
+		var at: Vector3 = p + w[0] + Vector3(0, 1.6, 0)
+		pane(at + b * Vector3(0, 0, 0.162), w[2], 1.3, w[1], "glass")
+		pane(at + b * Vector3(0, 0, -0.162), w[2], 1.3, w[1] + PI, "glass")
+		unit_put("window", at, w[1], Vector3(w[2] / 1.35, 1.0, 1.0))
+	# dono palle andar ko khule hue
 	for s in [-1, 1]:
-		var wx: float = s * (door + side) / 2.0
-		for face in [[deep / 2.0 + 0.17, 0.0], [deep / 2.0 - 0.17, PI]]:
-			pane(p + Vector3(wx, 1.6, face[0]), 1.3, 1.3, face[1], "window")
-		pane(p + Vector3(s * (wide / 2.0 + 0.17), 1.6, 0), 1.4, 1.3, s * PI / 2.0, "window")
-		pane(p + Vector3(s * (wide / 2.0 - 0.17), 1.6, 0), 1.4, 1.3, -s * PI / 2.0, "window")
-	pane(p + Vector3(0, 1.6, -deep / 2.0 - 0.17), 1.4, 1.3, PI, "window")
+		box(p + Vector3(s * (door / 2.0 - 0.04), 1.3, deep / 2.0 - 0.66), Vector3(0.07, 2.5, 1.0), "wood")
+		box(p + Vector3(s * (door / 2.0 - 0.1), 1.25, deep / 2.0 - 1.05), Vector3(0.05, 0.16, 0.06), "gold")
+		unit_put("pot", p + Vector3(s * (door / 2.0 + 0.26), 0.15, deep / 2.0 + 0.5), 0.0)
+	# neeche eenton ki patti, upar safed kinari
+	box(p + Vector3(0, 0.5, -deep / 2.0 - 0.17), Vector3(wide + 0.1, 0.72, 0.06), "redstone")
+	for s in [-1, 1]:
+		box(p + Vector3(s * (wide / 2.0 + 0.17), 0.5, 0), Vector3(0.06, 0.72, deep + 0.1), "redstone")
+		box(p + Vector3(s * (door + side) / 2.0, 0.5, deep / 2.0 + 0.17), Vector3(side, 0.72, 0.06), "redstone")
+		box(p + Vector3(s * (wide / 2.0 + 0.17), high - 0.16, 0), Vector3(0.09, 0.16, deep + 0.2), "frame")
+		box(p + Vector3(0, high - 0.16, s * (deep / 2.0 + 0.17)), Vector3(wide + 0.2, 0.16, 0.09), "frame")
+	box(p + Vector3(0, 2.66, deep / 2.0 + 0.17), Vector3(door + 0.34, 0.14, 0.1), "frame")
 	if flat:
 		box(p + Vector3(0, high + 0.1, 0), Vector3(wide + 0.5, 0.25, deep + 0.5), "concrete", true)
 		for s in [-1, 1]:
@@ -401,6 +439,14 @@ func house(x: float, z: float, wide: float, deep: float, wall: String, roof: Str
 			for s in [-1, 1]:
 				box(p + Vector3(s * wide / 2.0, high + rise * (i + 0.5) / 5.0, 0), Vector3(0.24, rise / 5.0 + 0.02, run * 2.0 * shrink * 0.94), wall)
 		box(p + Vector3(0, high + rise + 0.08, 0), Vector3(wide + 1.3, 0.2, 0.35), roof)
+		# khaprail ki ubhri katarein aur kinare ki lakdi
+		for s in [-1, 1]:
+			var lean := Basis(Vector3.RIGHT, s * tilt)
+			var up: Vector3 = lean * Vector3(0, 0.11, 0)
+			for k in 4:
+				var t := (k + 0.7) / 4.4
+				push(box_arrays, Transform3D(lean * Basis.from_scale(Vector3(wide + 1.22, 0.07, 0.14)), p + Vector3(0, high + rise * (1.0 - t), s * run * t) + up), roof)
+			box(p + Vector3(0, high + 0.02, s * (run + 0.02)), Vector3(wide + 1.26, 0.2, 0.09), "wood")
 		# baramda
 		for s in [-1, 1]:
 			box(p + Vector3(s * (wide / 2.0 - 0.2), 1.45, deep / 2.0 + 1.4), Vector3(0.22, 2.9, 0.22), "wood", true)
@@ -409,23 +455,11 @@ func house(x: float, z: float, wide: float, deep: float, wall: String, roof: Str
 	furnish(p, wide, deep)
 	footprint(x, z, wide, deep)
 
-# bahar ki 3D sajawat: kone ke khambhe, chajja, chaukhat, palle, seedhi, chimney / paani ki tanki
+# bahar ki 3D sajawat: kone ke khambhe, seedhi, chimney / paani ki tanki
 func house_trim(p: Vector3, wide: float, deep: float, high: float, flat: bool) -> void:
 	for x in [-1, 1]:
 		for z in [-1, 1]:
 			box(p + Vector3(x * wide / 2.0, high / 2.0, z * deep / 2.0), Vector3(0.44, high, 0.44), "white")
-	var side := (wide - 2.2) / 2.0
-	# [deewar par jagah, ghumav, khidki ki chaudai]
-	var windows := [[Vector3(-(2.2 + side) / 2.0, 0, deep / 2.0), 0.0, 1.3], [Vector3((2.2 + side) / 2.0, 0, deep / 2.0), 0.0, 1.3],
-		[Vector3(0, 0, -deep / 2.0), PI, 1.4], [Vector3(wide / 2.0, 0, 0), PI / 2.0, 1.4], [Vector3(-wide / 2.0, 0, 0), -PI / 2.0, 1.4]]
-	for w in windows:
-		var b := Basis(Vector3.UP, w[1])
-		var at: Vector3 = p + w[0]
-		var width: float = w[2]
-		box(at + b * Vector3(0, 0.9, 0.26), Vector3(width + 0.3, 0.12, 0.24), "stone", false, w[1])
-		box(at + b * Vector3(0, 2.36, 0.34), Vector3(width + 0.5, 0.1, 0.42), "concrete", false, w[1])
-		for s in [-1, 1]:
-			box(at + b * Vector3(s * (width / 2.0 + 0.16), 1.6, 0.2), Vector3(0.3, 1.3, 0.08), "tile_green", false, w[1])
 	box(p + Vector3(0, 0.0, deep / 2.0 + 0.55), Vector3(2.8, 0.14, 0.5), "stone")
 	if flat:
 		var tank := p + Vector3(wide / 4.0, high + 0.2, -deep / 4.0)
@@ -434,6 +468,67 @@ func house_trim(p: Vector3, wide: float, deep: float, high: float, flat: bool) -
 		var stack := p + Vector3(wide / 4.0, high + 1.4, -deep / 4.0)
 		box(stack, Vector3(0.6, 1.3, 0.6), "red")
 		box(stack + Vector3(0, 0.72, 0), Vector3(0.78, 0.14, 0.78), "stone")
+
+# ek jaisi cheez ko har jagah dobara na banao: MultiMesh se ek saath
+func unit_put(name: String, at: Vector3, turn: float, size := Vector3.ONE) -> void:
+	var cx := floori((at.x - ORIGIN.x) / CHUNK)
+	var cz := floori(at.z / CHUNK)
+	var key := "%s|%d|%d" % [name, cx, cz]
+	if not unit_spots.has(key):
+		unit_spots[key] = {"name": name, "at": ORIGIN + Vector3((cx + 0.5) * CHUNK, 0, (cz + 0.5) * CHUNK), "list": []}
+	unit_spots[key].list.append(Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(size), at - unit_spots[key].at))
+
+# kai boxon ko jodkar ek mesh: parts = [[material, jagah, naap], ...]
+func unit_mesh(parts: Array) -> ArrayMesh:
+	var by := {}
+	for part in parts:
+		if not by.has(part[0]): by[part[0]] = []
+		by[part[0]].append(part)
+	var cube := BoxMesh.new()
+	var mesh := ArrayMesh.new()
+	for id in by:
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for part in by[id]:
+			tool.append_from(cube, 0, Transform3D(Basis.from_scale(part[2]), part[1]))
+		tool.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[id])
+	return mesh
+
+func make_units() -> void:
+	var window: Array = []
+	for s in [-1, 1]:
+		window.append(["frame", Vector3(s * 0.675, 0, 0.2), Vector3(0.1, 1.4, 0.1)])
+		window.append(["frame", Vector3(0, s * 0.65, 0.2), Vector3(1.45, 0.1, 0.1)])
+		window.append(["frame", Vector3(s * 0.675, 0, -0.18), Vector3(0.08, 1.38, 0.06)])
+		window.append(["frame", Vector3(0, s * 0.65, -0.18), Vector3(1.43, 0.08, 0.06)])
+		window.append(["green", Vector3(s * 0.85, 0, 0.2), Vector3(0.3, 1.3, 0.06)])
+		for y in [-0.36, 0.0, 0.36]:
+			window.append(["wood", Vector3(s * 0.85, y, 0.24), Vector3(0.24, 0.05, 0.03)])
+	window.append(["frame", Vector3(0, 0, 0.18), Vector3(0.05, 1.3, 0.04)])
+	window.append(["frame", Vector3(0, 0.12, 0.18), Vector3(1.35, 0.05, 0.04)])
+	window.append(["wood", Vector3(0, -0.72, 0.26), Vector3(1.66, 0.12, 0.24)])
+	window.append(["concrete", Vector3(0, 0.77, 0.32), Vector3(1.86, 0.1, 0.4)])
+	units["window"] = unit_mesh(window)
+	units["pot"] = unit_mesh([["tile_red", Vector3(0, 0.18, 0), Vector3(0.3, 0.36, 0.3)], ["tile_red", Vector3(0, 0.38, 0), Vector3(0.4, 0.07, 0.4)],
+		["green", Vector3(0, 0.6, 0), Vector3(0.4, 0.38, 0.4)], ["green", Vector3(0.05, 0.84, -0.03), Vector3(0.24, 0.2, 0.24)]])
+
+func place_units() -> void:
+	for key in unit_spots:
+		var group: Dictionary = unit_spots[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = units[group.name]
+		var list: Array = group.list
+		mm.instance_count = list.size()
+		for i in list.size(): mm.set_instance_transform(i, list[i])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.position = group.at
+		node.visibility_range_end = 160.0
+		node.set_meta("far", true)  # inki parchhai nahi (phone tez chale)
+		add_child(node)
+	unit_spots.clear()
 
 # ghar ke andar: palang, almari, mez-stool, dari
 func furnish(p: Vector3, wide: float, deep: float) -> void:
@@ -505,43 +600,6 @@ func lathe_clock(at: Vector3, turn: float) -> void:
 	var front := Basis(Vector3.UP, turn) * Vector3(0, 0, 0.05)
 	box(at + front + Vector3(0, 0.25, 0), Vector3(0.1, 0.6, 0.02), "dark", false, turn)
 	box(at + front, Vector3(0.1, 0.1, 0.02), "dark", false, turn)
-
-func lal_qila() -> void:
-	var c := ground_at(-190.0, -200.0)
-	arch(c + Vector3(0, 0, 16), 6.0, 4.0, 11.0, 4.0, "red")
-	for s in [-1, 1]:
-		# aage ki deewar aur burj
-		box(c + Vector3(s * 16.0, 3.5, 16), Vector3(18.0, 7.0, 1.6), "red", true)
-		box(c + Vector3(s * 25.0, 3.5, -4.0), Vector3(1.6, 7.0, 40.0), "red", true)
-		for x in [7.6, 25.0]:
-			var at := c + Vector3(s * x, 0, 16.4)
-			lathe(at, [Vector2(3.0, 0), Vector2(2.6, 2.0), Vector2(2.5, 11.5), Vector2(3.0, 12.0), Vector2(3.0, 12.6), Vector2(2.2, 12.7)], 8, "red")
-			chhatri(at + Vector3(0, 12.7, 0), 1.9, "white" if x < 10.0 else "red")
-			collide(at + Vector3(0, 6.0, 0), Vector3(4.8, 12.0, 4.8))
-		for i in 12:  # kangure
-			box(c + Vector3(s * (8.4 + i * 1.35), 7.4, 16), Vector3(0.7, 0.9, 1.8), "red")
-		for i in 26:
-			box(c + Vector3(s * 25.0, 7.4, -23.0 + i * 1.5), Vector3(1.8, 0.9, 0.7), "red")
-		box(c + Vector3(s * 3.0, 12.4, 16), Vector3(0.35, 2.4, 0.35), "white")
-		dome(c + Vector3(s * 3.0, 13.6, 16), 0.6, "white")
-	box(c + Vector3(0, 3.5, -24.0), Vector3(50.0, 7.0, 1.6), "red", true)
-	for i in 7:
-		box(c + Vector3(-3.6 + i * 1.2, 11.7, 16), Vector3(0.6, 1.0, 1.0), "white")
-	house(-190.0, -208.0, 14.0, 9.0, "red", "tile_red", true)
-	footprint(-206.0, -184.0, 18.0, 2.0)
-	footprint(-174.0, -184.0, 18.0, 2.0)
-
-func bharat_dwar() -> void:
-	var c := ground_at(0.0, 152.0)
-	arch(c, 9.0, 4.5, 16.0, 5.0, "sandstone")
-	box(c + Vector3(0, 17.3, 0), Vector3(15.0, 2.0, 4.6), "sandstone")
-	box(c + Vector3(0, 18.7, 0), Vector3(12.0, 0.8, 4.0), "sandstone")
-	lathe(c + Vector3(0, 19.1, 0), [Vector2(3.0, 0), Vector2(3.4, 0.7), Vector2(3.6, 0.9)], 20, "sandstone")
-	for s in [-1, 1]:
-		for y in [3.0, 11.0]:
-			box(c + Vector3(s * 6.75, y, 0), Vector3(4.9, 0.4, 5.4), "sandstone")
-		chhatri(c + Vector3(s * 6.5, 16.3, 0), 1.2, "sandstone")
-		footprint(s * 6.75, 152.0, 4.5, 5.0)
 
 # bada gumbad wala mahal; wall = deewar ka rang, cap = gumbad ka rang
 func palace(x: float, z: float, wall: String, cap: String) -> void:
@@ -722,14 +780,14 @@ func scattered() -> void:
 	for n in 2000:
 		var x := rng.randf_range(-890.0, 890.0)
 		var z := rng.randf_range(-800.0, 880.0)
-		if road_distance(x, z) < 9.0 or river(x, z) < 18.0 or blocked(ORIGIN.x + x, z, 12.0) or not level(x, z): continue
+		if road_distance(x, z) < 9.0 or river(x, z) < 18.0 or on_grounds(x, z, 10.0) or blocked(ORIGIN.x + x, z, 12.0) or not level(x, z): continue
 		house(x, z, 7.0, 6.0, ["cream", "peach", "mint", "sky"][placed % 4], "tile_red" if placed % 3 else "tile_green")
 		placed += 1
 		if placed >= 160: break
 	for n in 2800:
 		var x := rng.randf_range(-890.0, 890.0)
 		var z := rng.randf_range(-820.0, 890.0)
-		if road_distance(x, z) < 5.0 or river(x, z) < 10.0 or blocked(ORIGIN.x + x, z, 2.0): continue
+		if road_distance(x, z) < 5.0 or river(x, z) < 10.0 or on_grounds(x, z) or blocked(ORIGIN.x + x, z, 2.0): continue
 		var p := ground_at(x, z)
 		if n % 2: box(p + Vector3(0, 0.55, 0), Vector3(1.3, 1.3, 1.3), "planks", true, rng.randf() * TAU)
 		else: box(p + Vector3(0, 0.45, 0), Vector3(2.6, 1.3, 0.5), "stone", true, rng.randf() * TAU)
@@ -802,7 +860,13 @@ func put(id: String, p: Vector3, size: float, chunk := CHUNK) -> void:
 	var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size * rng.randf_range(0.8, 1.2))
 	plant_spots[key].list.append(Transform3D(turn, p - plant_spots[key].at))
 
+static func on_grounds(x: float, z: float, margin := 0.0) -> bool:
+	for rect: Rect2 in GROUNDS:
+		if rect.grow(margin).has_point(Vector2(x, z)): return true
+	return false
+
 func open_ground(x: float, z: float, margin: float) -> bool:
+	if on_grounds(x, z, margin): return false
 	return road_distance(x, z) > 4.5 + margin and river(x, z) > 7.0 + margin and not blocked(ORIGIN.x + x, z, margin) and not (absf(x) < 49.0 and absf(z) < 49.0)
 
 func nature() -> void:
@@ -901,7 +965,7 @@ func finish() -> void:
 		node.mesh = mesh
 		node.material_override = mats[g.id]
 		node.position = mid
-		node.visibility_range_end = 700.0
+		node.visibility_range_end = 1600.0 if g.get("far", false) else 700.0
 		add_child(node)
 	batches.clear()
 
@@ -919,6 +983,8 @@ float n(vec2 p){
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
 }
+float ridge(vec2 p){ return 1.0 - abs(n(p) * 2.0 - 1.0); }
+float crag(vec2 p){ return ridge(p * 0.11) * 0.65 + ridge(p * 0.37 + 17.0) * 0.35; }
 void vertex(){
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
@@ -934,44 +1000,180 @@ void fragment(){
 	float patch_amount = smoothstep(0.58, 0.82, n(wp.xz * 0.075 + 31.0)) * (1.0 - COLOR.a) * step(COLOR.b, 0.5);
 	c = mix(c, vec3(0.36, 0.29, 0.15) * (0.8 + 0.4 * fine), patch_amount * 0.65);
 	c = mix(c, COLOR.rgb * texture(sand, wp.xz * 0.17).rgb * 1.1, COLOR.a);
-	// chattan: dhalan aur unchai par, parton ke saath
-	float steep = smoothstep(0.13, 0.3, 1.0 - abs(nn.y) + (mid - 0.5) * 0.1);
+	// chattan: dhalan aur unchai par, parton aur daraaron ke saath
+	float steep = smoothstep(0.10, 0.28, 1.0 - abs(nn.y) + (mid - 0.5) * 0.1);
+	float high = smoothstep(14.0, 30.0, wp.y + big * 8.0);
+	float rocky = max(steep, high * 0.85);
 	vec3 w = abs(nn); w /= (w.x + w.y + w.z);
 	float grain = dot(texture(stone, wp.zy * 0.09).rgb * w.x + texture(stone, wp.xz * 0.09).rgb * w.y + texture(stone, wp.xy * 0.09).rgb * w.z, vec3(0.333));
-	float strata = n(vec2(wp.y * 0.55 + big * 3.0, (wp.x + wp.z) * 0.02));
-	vec3 rock = mix(vec3(0.22, 0.2, 0.18), vec3(0.46, 0.4, 0.33), strata) * (0.45 + grain * 0.95) * (0.8 + 0.4 * mid);
-	float high = smoothstep(16.0, 30.0, wp.y + big * 8.0);
-	c = mix(c, rock, max(steep, high * 0.8));
-	// barf sirf samtal unchi jagah par tikti hai
-	float cold = max(1.0 - smoothstep(-350.0, -280.0, wp.z + (big - 0.5) * 60.0), smoothstep(34.0, 52.0, wp.y + (mid - 0.5) * 14.0));
-	float snow = cold * smoothstep(0.62, 0.86, nn.y + (mid - 0.5) * 0.22);
-	c = mix(c, vec3(0.8, 0.84, 0.9) * (0.9 + 0.14 * fine), snow);
+	float strata = n(vec2(wp.y * 0.62 + big * 3.0, (wp.x + wp.z) * 0.02));
+	float gully = ridge(vec2((wp.x + wp.z) * 0.085 + big * 2.0, (wp.x - wp.z) * 0.014));
+	vec3 rock = mix(vec3(0.17, 0.15, 0.14), vec3(0.50, 0.41, 0.31), strata) * (0.42 + grain * 1.05) * (0.8 + 0.4 * mid) * (0.68 + 0.42 * gully);
+	float moss = smoothstep(0.48, 0.72, n(wp.xz * 0.06 + 9.0)) * (1.0 - smoothstep(22.0, 46.0, wp.y)) * (1.0 - steep * 0.55);
+	rock = mix(rock, vec3(0.11, 0.20, 0.07) * (0.65 + 0.7 * fine), moss * 0.8);
+	c = mix(c, rock, rocky);
+	// barf: unchi choti par, daraaron mein dhaariyan
+	float cold = max(1.0 - smoothstep(-350.0, -280.0, wp.z + (big - 0.5) * 60.0), smoothstep(32.0, 50.0, wp.y + (mid - 0.5) * 14.0));
+	float snow = cold * smoothstep(0.54, 0.80, nn.y + (mid - 0.5) * 0.22 - (gully - 0.6) * 0.3);
+	c = mix(c, mix(vec3(0.62, 0.70, 0.84), vec3(0.88, 0.90, 0.93), smoothstep(0.2, 0.8, mid + 0.2 * fine)), snow);
 	ALBEDO = c;
 	ROUGHNESS = 0.96;
+	float bump = rocky * (1.0 - snow * 0.65) * (1.0 - smoothstep(140.0, 460.0, length(VERTEX)));
+	if (bump > 0.01) {
+		float c0 = crag(wp.xz);
+		vec3 rough_n = normalize(nn + vec3(c0 - crag(wp.xz + vec2(0.7, 0.0)), 0.0, c0 - crag(wp.xz + vec2(0.0, 0.7))) * 2.4 * bump);
+		NORMAL = normalize((VIEW_MATRIX * vec4(rough_n, 0.0)).xyz);
+	}
 }
 """
 const SEA := """
 shader_type spatial;
+uniform sampler2D depth_map : filter_linear, repeat_disable;
+uniform vec3 sun_dir = vec3(-0.533, 0.5, 0.682);
 varying vec3 wp;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+vec2 wave(vec2 p, vec2 dir, float len, float steep, float travel){
+	return dir * steep * cos((dot(p, dir) - travel) * 6.28318 / len);
+}
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wp.xz;
-	float a = sin(p.x * 0.35 + TIME * 1.1) + sin((p.x + p.y) * 0.22 - TIME * 0.8);
-	float b = sin(p.y * 0.41 + TIME * 0.9) + sin((p.y - p.x) * 0.57 + TIME * 1.4);
 	// door ki lehrein sapaat: upar se chhalle (moire) nahi bante
-	float ripple = 0.07 * (1.0 - smoothstep(40.0, 200.0, length(VERTEX)));
-	NORMAL = normalize((VIEW_MATRIX * vec4(a * ripple, 1.0, b * ripple, 0.0)).xyz);
-	vec2 d = abs(p - vec2(1200.0, 0.0));
-	float edge = max(d.x, d.y);
-	vec3 c = mix(vec3(0.05, 0.6, 0.62), vec3(0.01, 0.22, 0.44), smoothstep(956.0, 1060.0, edge));
-	float foam = step(953.0, edge) * (1.0 - smoothstep(955.0, 961.0, edge)) * step(0.3, sin(edge * 2.2 - TIME * 2.0));
-	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	c = mix(c, vec3(0.5, 0.68, 0.86), glance * 0.75);
-	ALBEDO = mix(c, vec3(0.92), foam);
-	ROUGHNESS = 0.08;
-	METALLIC = 0.25;
+	float calm = 1.0 - smoothstep(50.0, 380.0, length(VERTEX));
+	vec2 g = wave(p, vec2(0.93, 0.37), 11.0, 0.05, TIME * 2.6) + wave(p, vec2(-0.44, 0.90), 6.3, 0.048, TIME * 2.1) + wave(p, vec2(0.21, -0.98), 3.4, 0.042, TIME * 1.7);
+	vec2 q = p * 0.8 + vec2(TIME * 0.5, TIME * 0.3);
+	vec2 r = p * 1.9 - vec2(TIME * 0.45, -TIME * 0.6);
+	float base = noise(q) + 0.5 * noise(r);
+	g += vec2(noise(q + vec2(0.25, 0.0)) + 0.5 * noise(r + vec2(0.25, 0.0)) - base, noise(q + vec2(0.0, 0.25)) + 0.5 * noise(r + vec2(0.0, 0.25)) - base) * 0.6;
+	g *= mix(0.12, 1.0, calm);
+	vec3 wave_n = normalize(vec3(-g.x, 1.0, -g.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(wave_n, 0.0)).xyz);
+	// gehrai: kinare par halka firozi, beech mein gehra neela
+	float land = texture(depth_map, ((p - vec2(1200.0, 0.0) + 960.0) / 6.0 + 0.5) / 321.0).r * 8.0 - 4.0;
+	vec2 off = abs(p - vec2(1200.0, 0.0));
+	float depth = mix(max(-0.45 - land, 0.0), 6.0, smoothstep(956.0, 1050.0, max(off.x, off.y)));
+	vec3 c = mix(vec3(0.36, 0.44, 0.30), vec3(0.015, 0.40, 0.40), smoothstep(0.02, 0.45, depth));
+	c = mix(c, vec3(0.004, 0.17, 0.30), smoothstep(0.4, 1.25, depth));
+	c = mix(c, vec3(0.002, 0.065, 0.17), smoothstep(1.3, 5.5, depth));
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	c = mix(c, vec3(0.34, 0.54, 0.80), fres * 0.6);
+	// kinare ka jhaag
+	float shore = 1.0 - smoothstep(0.0, 0.28, depth);
+	float lace = noise(p * 1.4 + vec2(TIME * 0.35, -TIME * 0.22)) + 0.5 * noise(p * 3.7 - TIME * 0.4);
+	float band = 0.5 + 0.5 * sin(depth * 26.0 + TIME * 2.2 + noise(p * 0.2) * 6.0);
+	float foam = shore * smoothstep(0.78, 1.08, lace + band * 0.55);
+	ALBEDO = mix(c, vec3(0.86, 0.90, 0.92), foam);
+	ROUGHNESS = mix(0.09, 0.6, foam);
+	METALLIC = 0.15;
+	// dhoop ki chamak (jhilmil)
+	vec3 look = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	float s = max(dot(reflect(-look, wave_n), sun_dir), 0.0);
+	float spark = smoothstep(0.62, 0.8, noise(p * 5.0 + vec2(TIME * 2.1, -TIME * 1.3)));
+	EMISSION = vec3(1.0, 0.84, 0.52) * (pow(s, 70.0) * 0.22 + pow(s, 600.0) * 3.0 + pow(s, 30.0) * spark * 0.7 * calm) * (1.0 - foam);
 }
 """
+# tapu ke bahar door tak pahadon ki qataarein (sirf dikhne ke liye)
+const RANGE := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled;
+uniform float snowy = 0.0;
+uniform vec3 sun_dir = vec3(-0.533, 0.5, 0.682);
+uniform vec3 haze : source_color = vec3(0.67, 0.79, 0.93);
+varying vec3 wp;
+varying vec3 wn;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p){
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; }
+void fragment(){
+	vec2 flat_p = wp.xz + vec2(wp.y * 1.7, -wp.y * 1.3);
+	float a = n(flat_p * 0.022);
+	float b = n(flat_p * 0.085);
+	float fine = n(flat_p * 0.27);
+	vec3 nn = normalize(normalize(wn) + vec3(a - 0.5, 0.0, b - 0.5) * 1.1 + vec3(fine - 0.5, 0.0, 0.5 - fine) * 0.5);
+	float sun = clamp(dot(nn, sun_dir), 0.0, 1.0);
+	vec3 rock = mix(vec3(0.085, 0.068, 0.060), vec3(0.22, 0.165, 0.12), b) * (0.8 + 0.4 * fine);
+	vec3 forest = vec3(0.022, 0.066, 0.030) * (0.7 + 0.8 * fine);
+	vec3 c = mix(forest, rock, smoothstep(30.0, 80.0, wp.y + (a - 0.5) * 55.0));
+	float snow = snowy * smoothstep(125.0, 150.0, wp.y + (a - 0.5) * 80.0 + (b - 0.5) * 45.0);
+	c = mix(c, vec3(0.80, 0.83, 0.90), snow);
+	vec3 lit = c * (vec3(0.40, 0.50, 0.70) + vec3(1.35, 1.18, 0.92) * sun);
+	ALBEDO = mix(lit, haze, clamp(0.16 + smoothstep(600.0, 2800.0, length(VERTEX)) * 0.55 + (1.0 - smoothstep(0.0, 40.0, wp.y)) * 0.18, 0.0, 0.85));
+}
+"""
+
+func far_ranges() -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = 21
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 1.0
+	noise.fractal_octaves = 4
+	# [beech ka ghera, chaudai, neechi choti, unchi choti, barf, noise ka phailav]
+	for layer in [[1580.0, 170.0, 30.0, 125.0, 0.0, 5.3], [1960.0, 270.0, 110.0, 340.0, 1.0, 7.1]]:
+		var segs := 240
+		var rows := 10
+		var points: Array = []
+		for i in segs:
+			var a := TAU * i / segs
+			var c := Vector2(cos(a), sin(a)) * float(layer[5])
+			var sharp := clampf(1.0 - absf(noise.get_noise_2d(c.x, c.y)) * 2.4, 0.0, 1.0)
+			var tall := clampf(0.5 + noise.get_noise_2d(c.x * 0.45 + 40.0, c.y * 0.45) * 1.3, 0.0, 1.0)
+			var peak := lerpf(layer[2], layer[3], sharp * 0.55 + tall * 0.45)
+			var column := PackedVector3Array()
+			for j in rows + 1:
+				var t := float(j) / rows
+				var profile := pow(1.0 - absf(t * 2.0 - 1.0), 1.3)
+				var jag := noise.get_noise_2d(c.x * 4.0 + j * 0.9, c.y * 4.0 - j * 0.7)
+				var radius: float = float(layer[0]) + (t - 0.5) * 2.0 * float(layer[1]) + jag * 45.0
+				var y := peak * profile * (1.0 + jag * 0.55) - 8.0
+				column.append(Vector3(cos(a) * radius, y, sin(a) * radius))
+			points.append(column)
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var index := PackedInt32Array()
+		for i in segs:
+			for j in rows + 1:
+				var along: Vector3 = points[(i + 1) % segs][j] - points[(i + segs - 1) % segs][j]
+				var across: Vector3 = points[i][mini(j + 1, rows)] - points[i][maxi(j - 1, 0)]
+				var normal := along.cross(across).normalized()
+				if normal.y < 0.0: normal = -normal
+				v.append(points[i][j])
+				n.append(normal)
+		for i in segs:
+			var next: int = (i + 1) % segs
+			for j in rows:
+				var p0: int = i * (rows + 1) + j
+				var p1: int = next * (rows + 1) + j
+				index.append_array(PackedInt32Array([p0, p1, p1 + 1, p0, p1 + 1, p0 + 1]))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = v
+		arrays[Mesh.ARRAY_NORMAL] = n
+		arrays[Mesh.ARRAY_INDEX] = index
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var look := shaded(RANGE)
+		look.set_shader_parameter("snowy", layer[4])
+		mesh.surface_set_material(0, look)
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.position = ORIGIN
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+
+# paani ko zameen ki gehrai batane wali tasveer
+func depth_map() -> ImageTexture:
+	var bytes := PackedByteArray()
+	bytes.resize(SIDE * SIDE)
+	for i in SIDE * SIDE:
+		bytes[i] = int(clampf((grid[i] + 4.0) / 8.0, 0.0, 1.0) * 255.0 + 0.5)
+	return ImageTexture.create_from_image(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_R8, bytes))
 
 func shaded(code: String) -> ShaderMaterial:
 	var sh := Shader.new()
@@ -1027,7 +1229,9 @@ func terrain() -> void:
 	var sea := MeshInstance3D.new()  # charon taraf paani (nadi bhi isi se)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(6000, 6000)
-	plane.material = shaded(SEA)
+	var water := shaded(SEA)
+	water.set_shader_parameter("depth_map", depth_map())
+	plane.material = water
 	sea.mesh = plane
 	sea.position = ORIGIN + Vector3(0, -0.45, 0)
 	add_child(sea)
@@ -1051,12 +1255,17 @@ func _ready() -> void:
 	quad.size = Vector2.ONE
 	quad_arrays = quad.get_mesh_arrays()
 	make_materials()
+	make_units()
 	terrain()
+	far_ranges()
 	roads()
 	sheher()
-	lal_qila()
-	bharat_dwar()
-	palace(210.0, 256.0, "white", "white")
+	far_view = true
+	Monuments.build(self, Monuments.TAJ, ground_at(210.0, 268.0))
+	Monuments.build(self, Monuments.FORT, ground_at(-190.0, -224.0))
+	Monuments.build(self, Monuments.QUTUB, ground_at(-104.0, -74.0))
+	Monuments.build(self, Monuments.GATE, ground_at(0.0, 152.0))
+	far_view = false
 	palace(-200.0, 266.0, "cream", "tile_green")
 	mandir()
 	registan()
@@ -1069,9 +1278,12 @@ func _ready() -> void:
 	scattered()
 	nature()
 	plant()
+	place_units()
 	finish()
+	var tall := {"TAJ MAHAL": 62.0, "LAL QILA": 40.0, "BHARAT DWAR": 40.0}
 	for place in PLACES:
-		label(place[0], ground_at(place[1], place[2]) + Vector3(0, 26.0, 0), 0.05, 320.0)
+		label(place[0], ground_at(place[1], place[2]) + Vector3(0, tall.get(place[0], 26.0), 0), 0.05, 320.0)
+	label("QUTUB MINAR", ground_at(-104.0, -74.0) + Vector3(0, 84.0, 0), 0.05, 320.0)
 	for v in [[10.0, 12.0], [-320.0, -34.0], [300.0, 8.0], [-6.0, 320.0], [-300.0, 260.0], [-60.0, -300.0], [-120.0, 72.0], [100.0, 84.0], [268.0, -152.0], [-240.0, 88.0]]:
 		var p := ground_at(v[0], v[1])
 		spots.append(p)

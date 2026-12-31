@@ -81,8 +81,12 @@ func build_person() -> void:
 		for i in mi.mesh.get_surface_count():
 			var label: String = mi.mesh.surface_get_material(i).resource_name.to_lower()
 			var m := StandardMaterial3D.new()
-			m.roughness = 0.68
+			m.roughness = 0.55 if "head" in label else 0.68
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if not "opacity" in label:  # kinare par dhoop ki halki chamak: kirdaar ubhar kar dikhe
+				m.rim_enabled = true
+				m.rim = 0.4 if mine else 0.22
+				m.rim_tint = 0.6
 			if "opacity" in label:
 				m.albedo_texture = load(PEOPLE+key+"_opacity.png")
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR

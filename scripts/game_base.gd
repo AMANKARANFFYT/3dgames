@@ -592,7 +592,7 @@ func _input(event: InputEvent) -> void:
 		if event.index==touch_id: update_stick(event.position)
 		elif event.index==look_id:
 			camera_yaw-=event.relative.x*0.008*look_scale()
-			camera_pitch=clampf(camera_pitch+event.relative.y*0.006*look_scale(),-0.15,0.85)
+			camera_pitch=clampf(camera_pitch+event.relative.y*0.006*look_scale(),-0.5,0.85)
 
 func stick_zone(pos: Vector2) -> bool:
 	var size := get_viewport().get_visible_rect().size

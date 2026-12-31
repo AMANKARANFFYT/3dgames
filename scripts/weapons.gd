@@ -16,6 +16,90 @@ static func paint(color: Color, metal := 0.0, rough := 0.6, glow := 0.0) -> Stan
 	cache[key] = m
 	return m
 
+# ragdi hui dhaatu aur reshedaar lakdi (tasveer object ke saath chipki rehti hai)
+static func skinned(tex: String, color: Color, metal: float, rough: float, size := 0.25) -> StandardMaterial3D:
+	var key := "%s|%s|%s|%s" % [tex, color, metal, rough]
+	if cache.has(key): return cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.albedo_texture = load("res://assets/tex/%s.jpg" % tex)
+	m.metallic = metal
+	m.roughness = rough
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE / size
+	cache[key] = m
+	return m
+
+# kinare tarashe hue dabbe: kono par roshni padti hai to asli lagta hai
+static func bevel_box(size: Vector3, bevel: float) -> ArrayMesh:
+	var half := size / 2.0
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	for axis in 3:  # vertex number = axis * 8 + side * 4 + du * 2 + dv
+		var u := (axis + 1) % 3
+		var v := (axis + 2) % 3
+		for side in [-1, 1]:
+			for du in [-1, 1]:
+				for dv in [-1, 1]:
+					var p := Vector3.ZERO
+					p[axis] = side * half[axis]
+					p[u] = du * (half[u] - bevel)
+					p[v] = dv * (half[v] - bevel)
+					var n := Vector3.ZERO
+					n[axis] = side
+					var t := Vector3.ZERO
+					t[u] = 1.0
+					verts.append(p)
+					normals.append(n)
+					tangents.append_array(PackedFloat32Array([t.x, t.y, t.z, 1.0]))
+					uvs.append(Vector2(p[u], p[v]))
+	var tris: Array = []
+	for axis in 3:
+		for side in 2:
+			var b: int = axis * 8 + side * 4
+			tris.append([b, b + 2, b + 3])
+			tris.append([b, b + 3, b + 1])
+	# 12 kinare
+	for e in 3:
+		var a := (e + 1) % 3
+		var c := (e + 2) % 3
+		for sa in 2:
+			for sc in 2:
+				var a0: int = a * 8 + sa * 4 + sc * 2
+				var a1: int = a0 + 1
+				var c0: int = c * 8 + sc * 4 + sa
+				var c1: int = c0 + 2
+				tris.append([a0, a1, c1])
+				tris.append([a0, c1, c0])
+	# 8 kone
+	for x in 2:
+		for y in 2:
+			for z in 2:
+				tris.append([x * 4 + y * 2 + z, 8 + y * 4 + z * 2 + x, 16 + z * 4 + x * 2 + y])
+	var index := PackedInt32Array()
+	for t in tris:
+		var i0: int = t[0]
+		var i1: int = t[1]
+		var i2: int = t[2]
+		var out: Vector3 = normals[i0] + normals[i1] + normals[i2]
+		if (verts[i1] - verts[i0]).cross(verts[i2] - verts[i0]).dot(out) > 0.0:
+			var swap := i1
+			i1 = i2
+			i2 = swap
+		index.append_array(PackedInt32Array([i0, i1, i2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = index
+	var solid := ArrayMesh.new()
+	solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return solid
+
 # har material ke saare tukde ek mesh mein (draw call kam)
 static func build(parts: Array) -> ArrayMesh:
 	var tools := {}
@@ -24,19 +108,22 @@ static func build(parts: Array) -> ArrayMesh:
 		if not tools.has(m):
 			tools[m] = SurfaceTool.new()
 			tools[m].begin(Mesh.PRIMITIVE_TRIANGLES)
-		var shape: PrimitiveMesh
+		var shape: Mesh
 		var basis := Basis(Vector3.RIGHT, p[4] if p.size() > 4 else 0.0)
 		if p[0] == "box":
-			shape = BoxMesh.new()
-			shape.size = p[1]
-		else:  # nali: naap = (radius, lambai, 0)
-			shape = CylinderMesh.new()
-			shape.top_radius = p[1].x
-			shape.bottom_radius = p[1].z if p[1].z > 0.0 else p[1].x
-			shape.height = p[1].y
-			shape.radial_segments = 10
-			shape.rings = 1
-			basis = basis * Basis(Vector3.RIGHT, PI / 2.0)
+			var size: Vector3 = p[1]
+			var thin := minf(size.x, minf(size.y, size.z))
+			shape = bevel_box(size, minf(0.014 if size.x > 0.25 else 0.007, thin * 0.28))
+		else:  # nali: naap = (radius, lambai, peeche ka radius). "pin" = aar-paar keel
+			var tube := CylinderMesh.new()
+			tube.top_radius = p[1].x
+			tube.bottom_radius = p[1].z if p[1].z > 0.0 else p[1].x
+			tube.height = p[1].y
+			tube.radial_segments = 16 if p[0] == "tube" else 10
+			tube.rings = 1
+			shape = tube
+			if p[0] == "pin": basis = Basis(Vector3.BACK, PI / 2.0)
+			else: basis = basis * Basis(Vector3.RIGHT, PI / 2.0)
 		tools[m].append_from(shape, 0, Transform3D(basis, p[2]))
 	var out := ArrayMesh.new()
 	for m in tools:
@@ -46,11 +133,12 @@ static func build(parts: Array) -> ArrayMesh:
 
 static func mesh(kind: String) -> ArrayMesh:
 	if cache.has(kind): return cache[kind]
-	var steel := paint(Color("2a2d33"), 0.85, 0.32)
-	var black := paint(Color("101114"), 0.3, 0.55)
-	var wood := paint(Color("7a4a26"), 0.0, 0.5)
-	var tan := paint(Color("8a7a52"), 0.2, 0.55)
+	var steel := skinned("gunmetal", Color("3a3e46"), 0.85, 0.3)
+	var black := skinned("gunmetal", Color("191b20"), 0.35, 0.5)
+	var wood := skinned("gunwood", Color("a4673a"), 0.0, 0.38, 0.2)
+	var tan := skinned("gunmetal", Color("a2905f"), 0.2, 0.55)
 	var gold := paint(Color("d9a53a"), 0.9, 0.25)
+	var pinned := paint(Color("8d939c"), 0.9, 0.3)
 	var parts: Array = []
 	match kind:
 		"Pistol":
@@ -73,6 +161,12 @@ static func mesh(kind: String) -> ArrayMesh:
 				["box", Vector3(0.01, 0.018, 0.016), Vector3(-0.012, 0.102, 0.028), black],
 				["box", Vector3(0.01, 0.018, 0.016), Vector3(0.012, 0.102, 0.028), black]]
 			for i in 4: parts.append(["box", Vector3(0.048, 0.04, 0.006), Vector3(0, 0.062, -0.004 + i * 0.012), black])
+			for i in 3: parts.append(["box", Vector3(0.046, 0.034, 0.005), Vector3(0, 0.062, -0.168 + i * 0.012), black])
+			parts.append(["box", Vector3(0.003, 0.022, 0.055), Vector3(0.022, 0.07, -0.07), black])
+			parts.append(["tube", Vector3(0.0075, 0.004, 0), Vector3(0, 0.063, -0.229), black])
+			for z in [-0.02, -0.1]: parts.append(["pin", Vector3(0.005, 0.041, 0), Vector3(0, 0.022, z), pinned])
+			parts.append(["pin", Vector3(0.006, 0.045, 0), Vector3(0, -0.022, 0.009), pinned])
+			parts.append(["pin", Vector3(0.006, 0.045, 0), Vector3(0, -0.072, 0.022), pinned])
 		"Rifle":
 			var red := paint(Color("ff3b30"), 0.0, 0.4, 2.0)
 			parts = [["box", Vector3(0.055, 0.06, 0.3), Vector3(0, 0.065, -0.08), steel],
@@ -106,8 +200,23 @@ static func mesh(kind: String) -> ArrayMesh:
 				["tube", Vector3(0.02, 0.006, 0), Vector3(0, 0.158, -0.123), red]]
 			for i in 7: parts.append(["box", Vector3(0.028, 0.012, 0.018), Vector3(0, 0.101, 0.04 - i * 0.032), black])
 			for i in 4: parts.append(["box", Vector3(0.068, 0.014, 0.024), Vector3(0, 0.052, -0.262 - i * 0.048), black])
+			parts.append_array([["box", Vector3(0.003, 0.028, 0.07), Vector3(0.028, 0.07, -0.13), black],
+				["box", Vector3(0.003, 0.012, 0.045), Vector3(0.0295, 0.068, -0.125), pinned],
+				["box", Vector3(0.007, 0.02, 0.012), Vector3(0.03, 0.07, -0.082), black],
+				["pin", Vector3(0.006, 0.024, 0), Vector3(0.038, 0.084, -0.02), steel],
+				["pin", Vector3(0.0095, 0.008, 0), Vector3(0.052, 0.084, -0.02), black],
+				["box", Vector3(0.004, 0.01, 0.04), Vector3(-0.027, 0.028, 0.002), gold],
+				["box", Vector3(0.047, 0.07, 0.012), Vector3(0, -0.035, -0.145), steel, 0.1],
+				["box", Vector3(0.047, 0.07, 0.012), Vector3(0, -0.105, -0.16), steel, 0.3],
+				["box", Vector3(0.049, 0.05, 0.012), Vector3(0, -0.162, -0.186), steel, 0.52],
+				["box", Vector3(0.046, 0.007, 0.028), Vector3(0, 0.055, -0.662), black],
+				["tube", Vector3(0.009, 0.004, 0), Vector3(0, 0.055, -0.691), black],
+				["box", Vector3(0.006, 0.022, 0.022), Vector3(-0.034, 0.03, -0.42), steel],
+				["box", Vector3(0.006, 0.022, 0.022), Vector3(-0.028, 0.03, 0.29), steel]])
+			for z in [-0.17, -0.02, 0.028]: parts.append(["pin", Vector3(0.0065, 0.053, 0), Vector3(0, 0.022, z), pinned])
+			for z in [-0.27, -0.4]: parts.append(["pin", Vector3(0.006, 0.067, 0), Vector3(0, 0.064, z), pinned])
 		"Shotgun":
-			var dark_wood := paint(Color("4a2a14"), 0.0, 0.55)
+			var dark_wood := skinned("gunwood", Color("633a1d"), 0.0, 0.45, 0.2)
 			var shell := paint(Color("c4332b"), 0.1, 0.45)
 			parts = [["box", Vector3(0.062, 0.095, 0.24), Vector3(0, 0.045, -0.04), steel],
 				["box", Vector3(0.04, 0.012, 0.2), Vector3(0, 0.097, -0.04), black],
@@ -124,11 +233,15 @@ static func mesh(kind: String) -> ArrayMesh:
 				["box", Vector3(0.056, 0.125, 0.025), Vector3(0, -0.028, 0.325), black, 0.16],
 				["box", Vector3(0.012, 0.018, 0.015), Vector3(0, 0.102, -0.65), gold]]
 			for i in 5: parts.append(["box", Vector3(0.072, 0.066, 0.008), Vector3(0, 0.03, -0.29 - i * 0.03), dark_wood])
+			parts.append(["box", Vector3(0.003, 0.03, 0.085), Vector3(-0.031, 0.06, -0.06), black])
+			parts.append(["tube", Vector3(0.016, 0.004, 0), Vector3(0, 0.072, -0.682), black])
+			parts.append(["tube", Vector3(0.024, 0.022, 0), Vector3(0, 0.03, -0.615), pinned])
+			for z in [-0.12, 0.04]: parts.append(["pin", Vector3(0.007, 0.065, 0), Vector3(0, 0.015, z), pinned])
 			for i in 4:  # side mein lage cartridge
 				parts.append(["tube", Vector3(0.012, 0.045, 0), Vector3(0.04, 0.055, -0.1 + i * 0.028), shell, PI / 2.0])
 				parts.append(["tube", Vector3(0.0128, 0.012, 0), Vector3(0.04, 0.028, -0.1 + i * 0.028), gold, PI / 2.0])
 		"Sniper":
-			var green := paint(Color("3f5230"), 0.25, 0.5)
+			var green := skinned("gunmetal", Color("4d633a"), 0.25, 0.5)
 			var lens := paint(Color("4fc3ff"), 0.2, 0.2, 1.4)
 			parts = [["box", Vector3(0.055, 0.075, 0.34), Vector3(0, 0.048, -0.08), green],
 				["box", Vector3(0.05, 0.05, 0.24), Vector3(0, 0.038, -0.36), green],
@@ -157,6 +270,10 @@ static func mesh(kind: String) -> ArrayMesh:
 				["box", Vector3(0.01, 0.012, 0.2), Vector3(-0.022, 0.008, -0.4), black],
 				["box", Vector3(0.01, 0.012, 0.2), Vector3(0.022, 0.008, -0.4), black]]
 			for i in 3: parts.append(["box", Vector3(0.058, 0.012, 0.01), Vector3(0, 0.062, -0.885 - i * 0.026), steel])
+			parts.append(["box", Vector3(0.003, 0.026, 0.085), Vector3(0.028, 0.064, -0.09), black])
+			parts.append(["tube", Vector3(0.012, 0.004, 0), Vector3(0, 0.062, -0.956), black])
+			for z in [-0.2, 0.02]: parts.append(["pin", Vector3(0.007, 0.058, 0), Vector3(0, 0.032, z), pinned])
+			for z in [-0.17, -0.01]: parts.append(["pin", Vector3(0.005, 0.021, 0), Vector3(0, 0.104, z), pinned])
 		"grenade":
 			var army := paint(Color("3d4f2a"), 0.35, 0.5)
 			parts = [["tube", Vector3(0.075, 0.15, 0), Vector3.ZERO, army, PI / 2.0], ["tube", Vector3(0.08, 0.02, 0), Vector3.ZERO, black, PI / 2.0],
@@ -183,13 +300,30 @@ static func mesh(kind: String) -> ArrayMesh:
 			parts = [["box", Vector3(0.6, 0.34, 0.42), Vector3.ZERO, white], ["box", Vector3(0.62, 0.05, 0.44), Vector3(0, 0.07, 0), red],
 				["box", Vector3(0.24, 0.012, 0.07), Vector3(0, 0.175, 0), red], ["box", Vector3(0.07, 0.012, 0.24), Vector3(0, 0.175, 0), red],
 				["box", Vector3(0.2, 0.05, 0.04), Vector3(0, 0.22, 0.14), black]]
-		"ammo":
-			var olive := paint(Color("56663a"), 0.3, 0.55)
-			parts = [["box", Vector3(0.46, 0.28, 0.28), Vector3.ZERO, olive], ["box", Vector3(0.48, 0.05, 0.3), Vector3(0, 0.16, 0), olive],
-				["box", Vector3(0.47, 0.06, 0.02), Vector3(0, 0.02, 0.14), paint(Color("e8c23a"))]]
-			for i in 4:
-				parts.append(["tube", Vector3(0.028, 0.14, 0), Vector3(-0.14 + i * 0.09, 0.22, 0), gold])
-				parts.append(["tube", Vector3(0.016, 0.06, 0), Vector3(-0.14 + i * 0.09, 0.22, -0.095), paint(Color("b06a3a"), 0.8, 0.3)])
+		"ammo":  # fauji loha-dabba, dhakkan, kunda, haath aur saamne khadi goliyan
+			var olive := skinned("gunmetal", Color("657a45"), 0.35, 0.48, 0.5)
+			var seam := paint(Color("37442a"), 0.35, 0.55)
+			var stripe := paint(Color("e8c23a"), 0.1, 0.5)
+			var copper := paint(Color("c0703c"), 0.85, 0.28)
+			var brass := paint(Color("e0b048"), 0.9, 0.22)
+			parts = [["box", Vector3(0.46, 0.26, 0.24), Vector3.ZERO, olive],
+				["box", Vector3(0.485, 0.012, 0.265), Vector3(0, 0.128, 0), seam],
+				["box", Vector3(0.48, 0.05, 0.26), Vector3(0, 0.158, 0), olive],
+				["box", Vector3(0.055, 0.085, 0.02), Vector3(0.175, 0.1, 0.13), steel],
+				["box", Vector3(0.032, 0.018, 0.012), Vector3(0.175, 0.07, 0.143), black],
+				["box", Vector3(0.022, 0.05, 0.025), Vector3(-0.09, 0.2, 0), steel],
+				["box", Vector3(0.022, 0.05, 0.025), Vector3(0.09, 0.2, 0), steel],
+				["box", Vector3(0.22, 0.024, 0.032), Vector3(0, 0.232, 0), black],
+				["box", Vector3(0.36, 0.045, 0.005), Vector3(-0.03, 0.025, 0.121), stripe],
+				["box", Vector3(0.2, 0.012, 0.005), Vector3(-0.1, -0.025, 0.121), stripe]]
+			for x in [-0.232, 0.232]:
+				for z in [-0.06, 0.06]: parts.append(["box", Vector3(0.01, 0.2, 0.03), Vector3(x, -0.015, z), seam])
+			for i in 5:  # khadi goliyan: khokha, gardan, taambe ki nok
+				var x := -0.17 + i * 0.056
+				parts.append(["tube", Vector3(0.022, 0.012, 0), Vector3(x, -0.124, 0.19), brass, -PI / 2.0])
+				parts.append(["tube", Vector3(0.02, 0.095, 0), Vector3(x, -0.073, 0.19), brass, -PI / 2.0])
+				parts.append(["tube", Vector3(0.012, 0.03, 0.02), Vector3(x, -0.011, 0.19), brass, -PI / 2.0])
+				parts.append(["tube", Vector3(0.0015, 0.055, 0.012), Vector3(x, 0.031, 0.19), copper, -PI / 2.0])
 	cache[kind] = build(parts)
 	return cache[kind]
 
@@ -215,6 +349,16 @@ static func pickup(key: String, color: Color) -> Node3D:
 		item.position.y = 0.15
 	item.visibility_range_end = 70.0
 	root.add_child(item)
+	if key == "ammo":
+		var tag := Label3D.new()
+		tag.text = "AMMO 7.62"
+		tag.font_size = 48
+		tag.pixel_size = 0.0011
+		tag.outline_size = 6
+		tag.modulate = Color("f5e6a8")
+		tag.position = Vector3(0, 0.082, 0.125)
+		tag.visibility_range_end = 14.0
+		item.add_child(tag)
 	if not cache.has("ring"):
 		var torus := TorusMesh.new()
 		torus.inner_radius = 0.48

@@ -1419,7 +1419,7 @@ func _input(event: InputEvent) -> void:
 		joystick_knob.position = joystick_base - Vector2(22, 22)
 	if event is InputEventScreenDrag and event.index == look_id and not menu.visible:
 		camera_yaw -= event.relative.x * 0.008 * (sensitivity - 1.0) * look_scale()
-		camera_pitch = clampf(camera_pitch + event.relative.y * 0.006 * (sensitivity - 1.0) * look_scale(), -0.15, 0.85)
+		camera_pitch = clampf(camera_pitch + event.relative.y * 0.006 * (sensitivity - 1.0) * look_scale(), -0.5, 0.85)
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

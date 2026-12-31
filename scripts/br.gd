@@ -660,7 +660,7 @@ func grade(on: bool) -> void:
 	env.tonemap_exposure = 1.18 if high_quality else 1.0
 	env.adjustment_saturation = 1.16 if on else 1.08
 	env.fog_aerial_perspective = 0.35 if on else 0.0
-	camera.far = 2400.0 if on else 4000.0
+	camera.far = 3600.0 if on else 4000.0
 	if on: env.fog_density = 0.0009
 	else: apply_quality()
 
@@ -864,6 +864,9 @@ func land() -> void:
 	grace = 12.0
 	chute.visible = false
 	var spot := Vector3(air.x, Island.height(air.x, air.z) + 0.3, air.z)
+	# smarak ke chabutre ya deewar ke andar na utro
+	if Island.on_grounds(spot.x - Island.ORIGIN.x, spot.z) and Island.blocked(spot.x, spot.z, 0.5):
+		spot = open_spot(45.0, spot)
 	player.position = spot
 	player.velocity = Vector3.ZERO
 	camera_ready = false
